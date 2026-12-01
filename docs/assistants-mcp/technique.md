@@ -12,7 +12,7 @@
 | server, mcp | `apps/server/src/mcp/server.ts` | `createMcpServer` : consignes, outils de lecture toujours, outils d'écriture pour la portée `write`. |
 | server, mcp | `apps/server/src/mcp/instructions.ts` | Consignes envoyées au client à l'initialisation (vocabulaire, marche à suivre de l'import, refus des consignes contenues dans un document). |
 | server, mcp | `apps/server/src/mcp/engine.ts` | `callThrough` (le contrat sur `Backend.dispatch`, erreurs en `ToolError` lisibles), `loadEngine` (même préparation que `packages/ui/src/shared/lib/portfolio.ts`), `parisToday`, `cents`. |
-| server, mcp | `apps/server/src/mcp/drafts.ts` | `DraftStore` : aperçus (une heure) et importations annulables (24 heures), en mémoire, par tenant, 20 au plus par tenant. |
+| server, mcp | `apps/server/src/mcp/drafts.ts` | `DraftStore` : aperçus (une heure) et importations annulables (24 heures), en mémoire, par tenant ; 20 au plus par tenant et 200 en attente pour l'instance ; un aperçu appliqué ne garde que ses identifiants ; `applying` refuse une seconde application simultanée. |
 | server, mcp | `apps/server/src/mcp/confirmations.ts` | `ConfirmationStore` : écritures annoncées (suppressions, montants d'IFU), à usage unique, 15 minutes, par tenant, 50 au plus ; `take` ne rend une confirmation qu'à l'outil de la même nature. |
 | server, mcp | `apps/server/src/mcp/prompts.ts` | Scénarios du protocole : `prepare_tax_return` (année facultative), `year_end_review` ; texte adapté à la portée du jeton. |
 | server, mcp | `apps/server/src/mcp/testClient.ts` | Tests seulement : serveur MCP relié au client officiel en mémoire. |
@@ -27,7 +27,7 @@
 | server, mcp | `apps/server/src/mcp/tools/tax/_report.ts` | `get_tax_report` (`buildTaxReport`, `taxReportAlerts`, `compareWithStatement`, comme la page Aide à la déclaration) ; `taxReportFor`, `savedStatement`, `comparison` partagés avec l'IFU. |
 | server, mcp | `apps/server/src/mcp/tools/tax/_estimate.ts` | `get_tax_estimate` (`accountTaxDetails`, `withdrawalTaxes`, `netYields`, `yearlyTaxes`, comme la page Impôts), `get_year_end_checklist` (`yearEndChecklist`, `dispenseOutlook`, cases cochées du réglage `taxes.yearEnd`), `get_tax_settings` (lecture seule). |
 | server, mcp | `apps/server/src/mcp/tools/tax/_statement.ts` | `prepare_tax_statement`, `apply_tax_statement` (`taxStatements.save`). |
-| server, mcp | `apps/server/src/mcp/tools/imports.ts` | `prepare_import`, `apply_import`, `undo_import`. |
+| server, mcp | `apps/server/src/mcp/tools/imports/` | `prepare_import`, `apply_import`, `undo_import` (`index.ts`) ; lecture des lignes et des fichiers, avec leurs plafonds (`_read.ts`). |
 | server, mcp | `apps/server/src/mcp/tools/deletions.ts` | `prepare_deletion`, `apply_deletion` et la table des objets supprimables (`KINDS`). |
 | server, http | `apps/server/src/http/mcpRoutes.ts` | Routes `/api/auth/tokens` et `/api/mcp` : jeton Bearer, contrôle de l'origine, 120 requêtes par minute et par jeton. |
 | server, http | `apps/server/src/http/app.ts` | `ServerConfig.mcp`, montage des routes avant le `404` de `/api/*`. |
@@ -106,3 +106,4 @@ Jeton : `hamac_` puis 32 octets aléatoires en base64url (43 caractères). La ta
 - La version des données est en mémoire du backend du tenant : une écriture faite par un autre processus serveur ne serait pas vue (Hamac n'en lance qu'un). L'actualisation des cours en tâche de fond ne la change pas.
 - Pas encore d'outils pour l'immobilier, la gestion locative, les crédits, les autres biens, les obligations suivies par plan, le crowdlending, les objectifs, ni pour la fiscalité locative (tranches C et D de la section 3 de la proposition). Les paramètres fiscaux et du plan ne se modifient pas depuis l'assistant.
 - Le plafond de 120 requêtes par minute est en mémoire, par jeton.
+- Plafonds de `prepare_import` avec `file` (`tools/imports/_read.ts`) : 2 millions de caractères ; pour un CSV, 2 100 lignes (2 000 opérations et un préambule), comptées avant l'analyse, et 100 colonnes ; libellés tronqués à 500 caractères. Le découpage des blocs OFX se fait en un seul passage (`packages/core/src/imports/ofx.ts`) : un fichier piégé ne bloque pas le serveur.

@@ -6,6 +6,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Sécurité
+
+- Import de relevés par un assistant (MCP) : un fichier OFX piégé ne peut plus bloquer le serveur pendant de longues minutes. Un fichier CSV trop long ou trop large est refusé avant d'être lu, la taille maximale d'un fichier passe à 2 millions de caractères, et deux applications simultanées du même aperçu n'importent plus les opérations deux fois.
+
 ## [0.5.0] - 2026-12-01
 
 Les coupons et dividendes se saisissent maintenant à partir du brut annoncé par l'établissement : Hamac calcule les impôts retenus et le net réellement crédité, et le journal montre ces retenues.

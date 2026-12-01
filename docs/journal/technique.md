@@ -34,7 +34,7 @@
 | Cœur, analyse | `packages/core/src/analysis/bonds/_expectedCoupon.ts` | `expectedCoupon` : coupon brut prévu pour une ligne autour d'une date, dans la devise du titre. |
 | Cœur, fiscalité | `packages/core/src/tax/taxReport.ts` | `institutionWithholding` : taux de retenue pour « Calculer d'après les taux ». |
 | Cœur, import | `packages/core/src/imports/csv.ts` | `parseCsv`, `parseAmount`, `parseDate`, `guessType`. |
-| Cœur, import | `packages/core/src/imports/statementImport.ts` | `detectFormat`, `parseOfx`, `parseQif`, `findHeaderRow`, `guessRoles`, `completeRoles`, `linesFromCsv`, `buildImport`. `guessAssetKind` (dans `csv.ts`) lit la classe d'un titre (« STOCK », « ETF », « BOND »…). |
+| Cœur, import | `packages/core/src/imports/statementImport.ts`, `packages/core/src/imports/ofx.ts` | `detectFormat`, `parseOfx` (dans `ofx.ts`, découpage des blocs en un seul passage), `parseQif`, `findHeaderRow`, `guessRoles`, `completeRoles`, `linesFromCsv`, `buildImport`. `guessAssetKind` (dans `csv.ts`) lit la classe d'un titre (« STOCK », « ETF », « BOND »…). |
 | Cœur, portefeuille | `packages/core/src/portfolio/engine.ts` | `computePortfolio` : effet de chaque type d'opération (ordre `RANK`). |
 | Cœur, portefeuille | `packages/core/src/portfolio/available.ts` | `availableBalance` : argent disponible pour un retrait à une date, espèces ou fonds euros. |
 | Contrat | `packages/api/src/journal/procedures.ts`, `packages/api/src/journal/inputs.ts` | Procédures du journal ; `TransactionInput`, `PlanInput`, `SkipInput`. |

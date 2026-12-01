@@ -123,6 +123,23 @@ describe("import en deux temps", () => {
     expect((await call("workspace.load")).transactions.filter((t) => t.type === "versement")).toHaveLength(2);
   });
 
+  it("deux applications simultanées du même aperçu n'importent qu'une fois", async () => {
+    const { tool } = await connect();
+    const { importId } = (await tool("prepare_import", { accountId: pea, lines })).json;
+    const [a, b] = await Promise.all([tool("apply_import", { importId }), tool("apply_import", { importId })]);
+    expect([a, b].filter((r) => r.json?.created === 1)).toHaveLength(1);
+    expect([a.text, b.text].join(" ")).toContain("déjà en cours");
+    expect((await call("workspace.load")).transactions).toHaveLength(3);
+  });
+
+  it("fichier CSV trop long ou trop large : refusé avant d'être analysé", async () => {
+    const { tool } = await connect();
+    const long = await tool("prepare_import", { accountId: pea, file: { name: "x.csv", content: "Date;Montant\n" + "02/01/2026;10\n".repeat(2200) } });
+    expect(long.text).toContain("Plus de 2000 lignes");
+    const wide = await tool("prepare_import", { accountId: pea, file: { name: "x.csv", content: "x;".repeat(500) + "\n1;2" } });
+    expect(wide.text).toContain("Plus de 100 colonnes");
+  });
+
   it("refuse d'appliquer si le journal a changé depuis l'aperçu", async () => {
     const { tool } = await connect();
     const { importId } = (await tool("prepare_import", { accountId: pea, lines })).json;
@@ -179,5 +196,17 @@ describe("aperçus en mémoire", () => {
     const stale = store.add("t", { accountId: "a", lines: [], defaultType: "auto", statuses: [] });
     now += 61 * 60_000;
     expect(store.get("t", stale.id)).toBeNull();
+  });
+
+  it("mémoire bornée : un aperçu appliqué ne garde que ses identifiants, 200 aperçus en attente pour l'instance", () => {
+    const store = new DraftStore();
+    const line = { date: "2026-01-02", amount: 1, label: "x", typeHint: "", quantity: null, isin: null, assetName: null, fee: null };
+    const first = store.add("t0", { accountId: "a", lines: [line], defaultType: "auto", statuses: ["ok"] });
+    store.markApplied("t0", first.id, ["x"]);
+    expect(store.get("t0", first.id)).toMatchObject({ lines: [], statuses: [], applied: { ids: ["x"] } });
+    const pending = Array.from({ length: 201 }, (_, i) => store.add(`t${(i % 20) + 1}`, { accountId: "a", lines: [], defaultType: "auto", statuses: [] }));
+    expect(store.get("t1", pending[0]!.id)).toBeNull();
+    expect(store.get("t2", pending[1]!.id)).not.toBeNull();
+    expect(store.get("t0", first.id)).not.toBeNull();
   });
 });

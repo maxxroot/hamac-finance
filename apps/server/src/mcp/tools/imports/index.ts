@@ -1,52 +1,15 @@
 import { z } from "zod";
 import type { Workspace } from "@hamac/api";
-import { buildImport, CSV_ROLES, detectFormat, findHeaderRow, guessRoles, linesFromCsv, normalizeParams, parseCsv, parseOfx, parseQif, Schedule, TX_LABELS, TX_TYPES, type CsvRole, type ImportProposal, type StatementLine } from "@hamac/core";
-import { cents, parisToday, ToolError, type Call } from "../engine";
-import { UNDO_TTL_MS, type Draft, type DraftStore } from "../drafts";
-import type { ToolRegistrar } from "./registrar";
+import { buildImport, normalizeParams, Schedule, TX_LABELS, TX_TYPES, type ImportProposal } from "@hamac/core";
+import { cents, parisToday, ToolError, type Call } from "../../engine";
+import { UNDO_TTL_MS, type Draft, type DraftStore } from "../../drafts";
+import type { ToolRegistrar } from "../registrar";
+import { FileInput, LineInput, linesFromFile, MAX_LABEL, MAX_LINES, TOO_MANY_LINES, toLine } from "./_read";
 
 /**
  * Import en deux temps (décision 0009) : `prepare_import` compare des lignes au journal avec `buildImport`
  * de `@hamac/core` et garde l'aperçu ; `apply_import` n'écrit que cet aperçu, s'il est toujours à jour.
  */
-
-const MAX_LINES = 2000;
-/** Un relevé CSV de plusieurs années tient largement dans cette taille. */
-const MAX_FILE_CHARS = 5_000_000;
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date au format AAAA-MM-JJ");
-
-const LineInput = z.object({
-  date: isoDate,
-  amount: z.number().finite().describe("Montant signé, tel que sur le relevé : positif quand l'argent arrive sur le compte (versement, vente, dividende), négatif quand il en sort (retrait, achat, frais)."),
-  label: z.string().max(500).default("").describe("Libellé du relevé, gardé en commentaire."),
-  type: z.enum(TX_TYPES).optional().describe("Type d'opération, si le document le dit clairement ; sinon Hamac le devine d'après le libellé et le signe."),
-  isin: z.string().max(12).optional(),
-  assetName: z.string().max(120).optional().describe("Nom du titre tel qu'écrit dans le document."),
-  assetId: z.string().optional().describe("Identifiant d'un titre de list_assets, si vous l'avez reconnu."),
-  quantity: z.number().positive().optional().describe("Achat, vente : nombre de parts."),
-  fee: z.number().min(0).optional().describe("Achat, vente : frais compris dans le montant."),
-});
-
-const FileInput = z.object({
-  content: z.string().max(MAX_FILE_CHARS).describe("Texte intégral du fichier CSV, OFX ou QIF, sans le modifier."),
-  name: z.string().max(200).default("").describe("Nom du fichier : aide à reconnaître le format."),
-  columns: z.array(z.enum([...CSV_ROLES, ""])).optional().describe("CSV seulement : rôle de chaque colonne, si celui deviné par Hamac (renvoyé dans l'aperçu) est faux."),
-});
-
-const toLine = (l: z.output<typeof LineInput>): StatementLine => ({ date: l.date, amount: l.amount, label: l.label, typeHint: "", quantity: l.quantity ?? null, isin: l.isin?.trim().toUpperCase() || null, assetName: l.assetName?.trim() || null, fee: l.fee ?? null, type: l.type ?? null, assetId: l.assetId ?? null });
-
-/** Même lecture que la fenêtre d'import de l'interface (`StatementImportDialog`). */
-function linesFromFile(file: z.output<typeof FileInput>): { lines: StatementLine[]; format: string; columns?: Array<{ header: string; role: CsvRole }> } {
-  const format = detectFormat(file.content, file.name);
-  if (format === "ofx") return { lines: parseOfx(file.content).lines, format };
-  if (format === "qif") return { lines: parseQif(file.content), format };
-  const rows = parseCsv(file.content);
-  const h = findHeaderRow(rows);
-  const headers = rows[h] ?? [];
-  const roles = file.columns ?? guessRoles(headers);
-  if (roles.length !== headers.length) throw new ToolError(`Le fichier a ${headers.length} colonnes (${headers.join(" | ")}) : donnez un rôle par colonne.`);
-  return { lines: linesFromCsv(rows.slice(h + 1), roles), format, columns: headers.map((header, i) => ({ header, role: roles[i] ?? "" })) };
-}
 
 function propose(ws: Workspace, draft: Pick<Draft, "accountId" | "lines" | "defaultType">, today: string): ImportProposal[] {
   const accounts = new Map(ws.accounts.map((a) => [a.id, a]));
@@ -83,7 +46,9 @@ export function registerImportTools(tool: ToolRegistrar, call: Call, drafts: Dra
       if (!!lines === !!file) throw new ToolError("Donnez soit `lines`, soit `file`, pas les deux.");
       const read = file ? linesFromFile(file) : { lines: lines!.map(toLine), format: "lignes" };
       if (read.lines.length === 0) throw new ToolError("Aucune ligne lue dans ce fichier.");
-      if (read.lines.length > MAX_LINES) throw new ToolError(`Plus de ${MAX_LINES} lignes : découpez l'import par période.`);
+      if (read.lines.length > MAX_LINES) throw new ToolError(TOO_MANY_LINES);
+      // Le libellé devient le commentaire, limité à 500 caractères : inutile de garder plus en mémoire.
+      for (const l of read.lines) if (l.label.length > MAX_LABEL) l.label = l.label.slice(0, MAX_LABEL);
       const ws = await call("workspace.load");
       const proposals = propose(ws, { accountId, lines: read.lines, defaultType }, parisToday());
       const draft = drafts.add(tenantId, { accountId, lines: read.lines, defaultType, statuses: proposals.map((p) => p.status) });
@@ -139,24 +104,35 @@ export function registerImportTools(tool: ToolRegistrar, call: Call, drafts: Dra
       const draft = drafts.get(tenantId, importId);
       if (!draft) throw new ToolError("Aperçu introuvable ou expiré (une heure) : refaites prepare_import.");
       if (draft.applied) throw new ToolError("Cet aperçu a déjà été appliqué.");
-      const proposals = propose(await call("workspace.load"), draft, parisToday());
-      if (proposals.some((p, i) => p.status !== draft.statuses[i])) throw new ToolError("Le journal a changé depuis l'aperçu : refaites prepare_import et montrez le nouvel aperçu.");
-      const bad = include.filter((i) => proposals[i]?.status !== "doublon" && proposals[i]?.status !== "programme");
-      if (bad.length) throw new ToolError(`include ne peut reprendre que des lignes doublon ou programme ; refusé : ${bad.join(", ")}.`);
-      const skip = new Set(exclude);
-      const keep = new Set(include);
-      const chosen = proposals.filter((p, i) => (p.status === "ok" && !skip.has(i)) || keep.has(i));
-      if (!chosen.length) throw new ToolError("Aucune ligne à importer.");
-      const result = await call("transactions.bulkCreate", { items: chosen.map((p) => p.tx) });
-      drafts.markApplied(tenantId, importId, result.ids);
-      return {
-        created: result.created,
-        notImported: proposals.length - result.created,
-        errors: result.errors,
-        undo: `Annulable avec undo_import jusqu'au ${new Date(Date.now() + UNDO_TTL_MS).toISOString().slice(0, 16).replace("T", " ")} (UTC), tant que le serveur ne redémarre pas.`,
-      };
+      if (draft.applying) throw new ToolError("Cet aperçu est déjà en cours d'application.");
+      // Pris avant le premier await : deux appels simultanés ne peuvent pas importer deux fois les mêmes lignes.
+      draft.applying = true;
+      try {
+        return await applyDraft(draft, exclude, include);
+      } finally {
+        draft.applying = false;
+      }
     },
   );
+
+  async function applyDraft(draft: Draft, exclude: number[], include: number[]) {
+    const proposals = propose(await call("workspace.load"), draft, parisToday());
+    if (proposals.some((p, i) => p.status !== draft.statuses[i])) throw new ToolError("Le journal a changé depuis l'aperçu : refaites prepare_import et montrez le nouvel aperçu.");
+    const bad = include.filter((i) => proposals[i]?.status !== "doublon" && proposals[i]?.status !== "programme");
+    if (bad.length) throw new ToolError(`include ne peut reprendre que des lignes doublon ou programme ; refusé : ${bad.join(", ")}.`);
+    const skip = new Set(exclude);
+    const keep = new Set(include);
+    const chosen = proposals.filter((p, i) => (p.status === "ok" && !skip.has(i)) || keep.has(i));
+    if (!chosen.length) throw new ToolError("Aucune ligne à importer.");
+    const result = await call("transactions.bulkCreate", { items: chosen.map((p) => p.tx) });
+    drafts.markApplied(tenantId, draft.id, result.ids);
+    return {
+      created: result.created,
+      notImported: proposals.length - result.created,
+      errors: result.errors,
+      undo: `Annulable avec undo_import jusqu'au ${new Date(Date.now() + UNDO_TTL_MS).toISOString().slice(0, 16).replace("T", " ")} (UTC), tant que le serveur ne redémarre pas.`,
+    };
+  }
 
   tool(
     "undo_import",

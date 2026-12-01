@@ -1,6 +1,7 @@
 import { guessAssetKind, parseAmount, parseDate, guessType } from "./csv";
 import { ALLOWED_TYPES, monthOf, TX_NEEDS_ASSET, validateTransaction, type Account, type Asset, type AssetKind, type Schedule, type Transaction, type TxType } from "../model";
 import { daysBetween } from "../base";
+import { ISIN_PATTERN } from "./isin";
 
 /**
  * Import de relevés de banque ou de courtier : CSV, OFX (banque et titres) et QIF sont ramenés
@@ -28,71 +29,12 @@ export interface StatementLine {
   assetId?: string | null;
 }
 
-const ISIN = /\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b/;
-
 export function detectFormat(text: string, fileName = ""): StatementFormat {
   const name = fileName.toLowerCase();
   const head = text.slice(0, 2000);
   if (/\.(ofx|qfx)$/.test(name) || /<OFX>|OFXHEADER/i.test(head)) return "ofx";
   if (/\.qif$/.test(name) || /^[ \t]*!Type:/im.test(head)) return "qif";
   return "csv";
-}
-
-// ——— OFX ———
-
-const leaf = (block: string, tag: string): string | null => {
-  const m = new RegExp(`<${tag}>([^<\\r\\n]*)`, "i").exec(block);
-  return m ? decodeEntities(m[1]!.trim()) : null;
-};
-const blocks = (text: string, tag: string): string[] => [...text.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "gi"))].map((m) => m[1]!);
-const decodeEntities = (s: string) => s.replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&apos;/gi, "'").replace(/&amp;/gi, "&");
-
-function ofxDate(s: string | null): string | null {
-  const m = s ? /^(\d{4})(\d{2})(\d{2})/.exec(s) : null;
-  return m ? parseDate(`${m[1]}-${m[2]}-${m[3]}`) : null;
-}
-
-const OFX_TYPE_HINTS: Record<string, string> = { INT: "intérêts", DIV: "dividende", FEE: "frais", SRVCHG: "frais" };
-
-export function parseOfx(text: string): { lines: StatementLine[]; accountRef: string | null } {
-  const securities = new Map<string, string>();
-  for (const info of blocks(text, "SECINFO")) {
-    const id = leaf(info, "UNIQUEID");
-    const name = leaf(info, "SECNAME");
-    if (id && name) securities.set(id, name);
-  }
-  const lines: StatementLine[] = [];
-  // Mouvements d'espèces (relevé bancaire, ou compte espèces d'un relevé de titres).
-  for (const t of blocks(text, "STMTTRN")) {
-    const name = leaf(t, "NAME") ?? "";
-    const memo = leaf(t, "MEMO") ?? "";
-    const label = name && memo && !memo.includes(name) && !name.includes(memo) ? `${name} ${memo}` : memo.length > name.length ? memo : name;
-    lines.push({ date: ofxDate(leaf(t, "DTPOSTED")), amount: parseAmount(leaf(t, "TRNAMT") ?? ""), label, typeHint: OFX_TYPE_HINTS[(leaf(t, "TRNTYPE") ?? "").toUpperCase()] ?? "", quantity: null, isin: null, assetName: null, fee: null });
-  }
-  // Opérations sur titres.
-  const trades: Array<[string, string]> = ["BUYSTOCK", "BUYMF", "BUYOTHER", "BUYDEBT"].map((t) => [t, "achat"] as [string, string]);
-  trades.push(...["SELLSTOCK", "SELLMF", "SELLOTHER", "SELLDEBT"].map((t) => [t, "vente"] as [string, string]), ["INCOME", ""]);
-  for (const [tag, hint] of trades) {
-    for (const t of blocks(text, tag)) {
-      const id = leaf(t, "UNIQUEID");
-      const income = (leaf(t, "INCOMETYPE") ?? "").toUpperCase();
-      const units = parseAmount(leaf(t, "UNITS") ?? "");
-      const commission = parseAmount(leaf(t, "COMMISSION") ?? "");
-      lines.push({
-        date: ofxDate(leaf(t, "DTTRADE")),
-        amount: parseAmount(leaf(t, "TOTAL") ?? ""),
-        label: leaf(t, "MEMO") ?? (id ? (securities.get(id) ?? id) : ""),
-        typeHint: hint || (income === "DIV" ? "dividende" : income === "INTEREST" ? "intérêts" : ""),
-        quantity: units == null ? null : Math.abs(units),
-        isin: id && ISIN.test(id) ? id : null,
-        assetName: id ? (securities.get(id) ?? null) : null,
-        fee: commission == null ? null : Math.abs(commission),
-      });
-    }
-  }
-  const account = leaf(text, "ACCTID");
-  // Quatre derniers caractères : assez pour reconnaître le compte, sans conserver son numéro.
-  return { lines, accountRef: account ? account.slice(-4) : null };
 }
 
 // ——— QIF ———
@@ -110,7 +52,7 @@ export function parseQif(text: string): StatementLine[] {
     const hint = action.startsWith("buy") ? "achat" : action.startsWith("sell") ? "vente" : action.startsWith("div") ? "dividende" : action.startsWith("intinc") ? "intérêts" : action.startsWith("miscexp") ? "frais" : "";
     // Dans un relevé de titres QIF, le montant n'est pas signé : un achat ou des frais font sortir l'argent.
     const signed = amount != null && investment && (hint === "achat" || hint === "frais") ? -Math.abs(amount) : amount;
-    lines.push({ date: parseDate((cur.D ?? "").replace(/'/g, "/").replace(/\s/g, "")), amount: signed, label: [cur.P, cur.M].filter(Boolean).join(" "), typeHint: hint, quantity: quantity == null ? null : Math.abs(quantity), isin: ISIN.exec(cur.Y ?? "")?.[0] ?? null, assetName: cur.Y ?? null, fee: fee == null ? null : Math.abs(fee) });
+    lines.push({ date: parseDate((cur.D ?? "").replace(/'/g, "/").replace(/\s/g, "")), amount: signed, label: [cur.P, cur.M].filter(Boolean).join(" "), typeHint: hint, quantity: quantity == null ? null : Math.abs(quantity), isin: ISIN_PATTERN.exec(cur.Y ?? "")?.[0] ?? null, assetName: cur.Y ?? null, fee: fee == null ? null : Math.abs(fee) });
     cur = {};
   };
   for (const raw of text.replace(/^﻿/, "").split(/\r?\n/)) {
@@ -200,7 +142,7 @@ export function linesFromCsv(rows: readonly string[][], roles: readonly CsvRole[
     const quantity = parseAmount(get("quantity"));
     const fee = parseAmount(get("fee"));
     const name = get("asset").trim();
-    return { date: parseDate(get("date")), amount, label: get("label"), typeHint: get("type"), quantity: quantity == null ? null : Math.abs(quantity), isin: ISIN.exec(get("isin").toUpperCase())?.[0] ?? ISIN.exec(name.toUpperCase())?.[0] ?? null, assetName: name || null, fee: fee == null ? null : Math.abs(fee), assetKind: guessAssetKind(get("assetKind")) };
+    return { date: parseDate(get("date")), amount, label: get("label"), typeHint: get("type"), quantity: quantity == null ? null : Math.abs(quantity), isin: ISIN_PATTERN.exec(get("isin").toUpperCase())?.[0] ?? ISIN_PATTERN.exec(name.toUpperCase())?.[0] ?? null, assetName: name || null, fee: fee == null ? null : Math.abs(fee), assetKind: guessAssetKind(get("assetKind")) };
   });
 }
 
@@ -255,7 +197,7 @@ export function buildImport(input: BuildImportInput): ImportProposal[] {
   const active = assets.filter((a) => !a.archived);
   const assetMap = new Map(assets.map((a) => [a.id, a]));
   const find = (l: StatementLine): Asset | undefined => {
-    const isin = l.isin ?? ISIN.exec(l.label.toUpperCase())?.[0] ?? null;
+    const isin = l.isin ?? ISIN_PATTERN.exec(l.label.toUpperCase())?.[0] ?? null;
     if (isin) {
       const hit = active.find((a) => a.isin === isin);
       if (hit) return hit;
@@ -286,7 +228,7 @@ export function buildImport(input: BuildImportInput): ImportProposal[] {
     let type: TxType = l.type ?? (defaultType === "auto" ? guessType(`${l.typeHint} ${l.label}`, raw) : defaultType);
     if (!l.type && defaultType === "auto" && signedFile) type = matchSign(type, raw);
     if (!l.type && !ALLOWED_TYPES[account.kind].includes(type)) type = raw < 0 ? "retrait" : "versement";
-    const isin = l.isin ?? ISIN.exec(l.label.toUpperCase())?.[0] ?? null;
+    const isin = l.isin ?? ISIN_PATTERN.exec(l.label.toUpperCase())?.[0] ?? null;
     const unknownKey = isin ?? l.assetName?.trim() ?? null;
     const usesAsset = TX_NEEDS_ASSET.includes(type) || type === "dividende" || type === "interets";
     const override = unknownKey ? assetOverrides?.get(unknownKey) : undefined;
