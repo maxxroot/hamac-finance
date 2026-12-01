@@ -78,6 +78,8 @@ Les paramètres arrivent à l'interface dans `Workspace.params` (`workspace.load
 - **Frais.** `tradeFeeFor` : crypto → `offers.crypto.tradeFee` de l'établissement, sinon `params.crypto.feeRate` ; PEA, PEA-PME, CTO → `offers.pea` ou `offers.cto`, sinon `defaultOrderFees(params)` (un palier unique à `broker.feeRate`, minimum `broker.minFee`). `orderFee` prend le premier palier dont `upTo` couvre l'ordre, puis applique minimum et maximum, arrondi au centime.
 - **Création d'un établissement.** Le type pré-coche `DEFAULT_OFFER_KINDS` ; changer le type d'une fiche existante ne touche plus aux offres. Une fiche d'avant le réglage commun voit son ancien taux de plateforme de crowdlending converti en taux retenus (`InstitutionDialog`).
 - **`system.info` et chemins du serveur.** Les champs `databasePath` et `backupsDir` ne contiennent aucun chemin : `databasePath` reçoit `displayPath` (« Base PostgreSQL de l'instance »), `backupsDir` une phrase ou `null`.
+- **`system.info` et version de PostgreSQL.** `databaseVersion` n'est rempli que pour l'administrateur (`ctx.isAdmin`) ; `null` pour les autres comptes, et la ligne « PostgreSQL » disparaît alors de l'onglet. Connaître la version exacte du moteur n'aide qu'à viser une faille connue.
+- **`appVersion`** vient de `APP_VERSION` (`apps/server/src/env.ts`), lu dans `apps/server/package.json` et intégré au bundle par tsup. Il sert aussi aux sauvegardes exportées et à l'identité du serveur MCP.
 - **Liens directs.** `?onglet=<nom d'onglet>` ouvre l'onglet ; `?onglet=Établissements&nouveau=1` ouvre la création d'un établissement.
 
 ## Tests

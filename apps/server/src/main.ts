@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { postgresProvider, waitForDatabase } from "@hamac/backend";
 import { createApp, type SignupMode } from "./http/app";
-import { databaseUrl, intFromEnv } from "./env";
+import { APP_VERSION, databaseUrl, intFromEnv } from "./env";
 
 /**
  * Serveur Hamac auto-hébergé.
@@ -54,7 +54,7 @@ const { app, close } = await createApp({
   allowHttp,
   trustProxy: process.env.HAMAC_TRUST_PROXY === "1",
   staticDir: process.env.HAMAC_UI_DIR ?? join(here, "ui"),
-  appVersion: process.env.npm_package_version ?? "0.1.0",
+  appVersion: APP_VERSION,
   autoRefreshPrices: process.env.HAMAC_PRICES !== "0",
   market,
   sessionDays,

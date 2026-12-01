@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { databaseUrl, intFromEnv } from "./env";
+import { readFileSync } from "node:fs";
+import { APP_VERSION, databaseUrl, intFromEnv } from "./env";
+
+describe("version de l'application", () => {
+  it("celle de package.json, et non une valeur par défaut", () => {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    expect(APP_VERSION).toBe(pkg.version);
+    expect(APP_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+});
 
 describe("réglages du fichier .env", () => {
   it("une valeur absente ou vide prend le défaut", () => {

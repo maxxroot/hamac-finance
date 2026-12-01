@@ -1,4 +1,12 @@
+import { version } from "../package.json";
+
 type Env = Record<string, string | undefined>;
+
+/**
+ * Version de l'application, lue dans apps/server/package.json et intégrée au bundle par tsup. Ne pas passer par
+ * `npm_package_version` : cette variable n'existe que sous `pnpm` ou `npm`, pas dans l'image Docker (`node server.mjs`).
+ */
+export const APP_VERSION: string = version;
 
 /** Entier lu dans l'environnement. Vide : valeur par défaut ; invalide : le serveur refuse de démarrer. */
 export function intFromEnv(env: Env, name: string, fallback: number, min: number): number {

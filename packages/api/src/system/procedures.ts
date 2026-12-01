@@ -9,7 +9,8 @@ export const SystemInfo = z.object({
   appVersion: z.string(),
   databasePath: z.string(),
   schemaVersion: z.string(),
-  databaseVersion: z.string(),
+  /** Version de PostgreSQL : pour l'administrateur seulement (null sinon), elle n'aide qu'un attaquant à viser une faille connue. */
+  databaseVersion: z.string().nullable(),
   backupsDir: z.string().nullable(),
 });
 export type SystemInfo = z.infer<typeof SystemInfo>;

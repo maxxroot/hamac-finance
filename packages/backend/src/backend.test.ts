@@ -23,8 +23,15 @@ describe("backend", () => {
   it("applique les migrations et renvoie les infos système", async () => {
     const res = await (await memory()).dispatch("system.info", undefined);
     expect(res.ok).toBe(true);
-    if (res.ok) expect(res.data).toMatchObject({ appVersion: "test" });
+    if (res.ok) expect(res.data).toMatchObject({ appVersion: "test", databaseVersion: expect.stringMatching(/^\d+/) });
   }, 20_000);
+
+  it("infos système : la version de PostgreSQL n'est donnée qu'à l'administrateur", async () => {
+    const other = await testBackend({ isAdmin: false });
+    const res = await other.dispatch("system.info", undefined);
+    other.close();
+    expect(res).toMatchObject({ ok: true, data: { databaseVersion: null } });
+  });
 
   it("version des données : augmente après une écriture, pas après une lecture ni un réglage d'affichage", async () => {
     const b = await memory();

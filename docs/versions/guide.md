@@ -26,6 +26,6 @@ Le [journal des modifications](../../CHANGELOG.md) liste, version par version, c
 
 Si le journal signale une étape à faire à la main (un nouveau réglage dans le fichier `.env`, par exemple), elle est indiquée dans la rubrique de la version concernée.
 
-## Limites actuelles
+## Version de votre instance
 
-L'application n'affiche pas encore son numéro de version à l'écran. Pour le connaître, regardez le tag git que vous avez récupéré ou le champ `version` du fichier `package.json` à la racine.
+Le numéro de version s'affiche dans **Paramètres › Application**, carte « Données et application ». Jusqu'à la version 0.5.1 comprise, cette carte indiquait à tort « 0.1.0 » sur une instance Docker : fiez-vous alors au tag git que vous avez récupéré.

@@ -35,5 +35,5 @@ Aucun test ne vérifie encore que le journal et les `package.json` sont à jour 
 
 ## Limites connues
 
-- Le numéro de version n'est pas affiché dans l'application ni renvoyé par le serveur.
+- Le numéro de version vient du champ `version` de `apps/server/package.json` (`APP_VERSION`, `apps/server/src/env.ts`), intégré au bundle à la construction : il s'affiche dans Paramètres › Application. Jusqu'à 0.5.1, il était lu dans `npm_package_version`, absent de l'image Docker, et l'application affichait « 0.1.0 ».
 - Pas de publication automatique de la release : elle se fait à la main depuis un poste.

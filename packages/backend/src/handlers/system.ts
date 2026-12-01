@@ -19,7 +19,7 @@ export const systemHandlers: DomainHandlers<typeof systemProcedures> = {
       appVersion: ctx.appVersion,
       databasePath: ctx.displayPath,
       schemaVersion: ctx.schemaVersion,
-      databaseVersion: await ctx.raw.version(),
+      databaseVersion: ctx.isAdmin ? await ctx.raw.version() : null,
       backupsDir: ctx.backupsDir ? "Copie sur le serveur avant chaque migration" : null,
     };
   },

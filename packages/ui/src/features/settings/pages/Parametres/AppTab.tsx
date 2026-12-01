@@ -145,8 +145,12 @@ export function AppInfo({ info }: { info: ReturnType<typeof useSystemInfo> }) {
           <dd>{info.data.backupsDir ?? "désactivées"}</dd>
           <dt className="text-fg-muted">Schéma</dt>
           <dd>{info.data.schemaVersion}</dd>
-          <dt className="text-fg-muted">PostgreSQL</dt>
-          <dd>{info.data.databaseVersion}</dd>
+          {info.data.databaseVersion && (
+            <>
+              <dt className="text-fg-muted">PostgreSQL</dt>
+              <dd>{info.data.databaseVersion}</dd>
+            </>
+          )}
         </dl>
       )}
     </Card>

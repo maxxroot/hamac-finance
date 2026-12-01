@@ -72,7 +72,7 @@ L'ordre des sources de cours, l'état de Twelve Data et l'état du cours de chaq
 - **Apparence** : le thème, gardé dans votre compte sur tous vos appareils.
 - **Mot de passe**, **Double authentification** : voir le [guide des comptes et de la sécurité](../comptes-et-securite/guide.md).
 - **Sauvegarde et transfert** : voir le [guide des sauvegardes](../sauvegardes/guide.md).
-- **Données et application** : version de Hamac, base de données, sauvegardes automatiques, version du schéma, version de PostgreSQL.
+- **Données et application** : version de Hamac, base de données, sauvegardes automatiques, version du schéma ; la version de PostgreSQL, pour l'administrateur de l'instance seulement.
 
 ## Comment faire
 

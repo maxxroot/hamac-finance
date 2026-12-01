@@ -15,6 +15,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Import Bricks : les intérêts de chaque mois sont importés au brut avec leurs prélèvements à la source, au lieu d'un net. Réimporter le fichier met à jour les mois déjà importés.
 - Import de relevés : un revenu soumis à retenue est aussi reconnu à son net crédité, pour ne pas créer de doublon avec un relevé bancaire.
 
+### Corrigé
+
+- Paramètres › Application : la version affichée est enfin la bonne ; une instance Docker indiquait toujours « 0.1.0 ». Les sauvegardes exportées portent aussi la bonne version.
+
+### Sécurité
+
+- Paramètres › Application : la version de PostgreSQL n'est plus montrée qu'à l'administrateur de l'instance.
+
 ## [0.5.1] - 2026-12-01
 
 Correctifs de sécurité issus de l'[audit du 1er décembre 2026](docs/audits/2026-12-01-securite.md) : un utilisateur de l'instance ne peut plus la figer ni gêner l'actualisation des cours des autres. Aucune faille ne permettait de lire les données d'un autre compte.
