@@ -6,6 +6,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.6.0] - 2026-12-01
+
+Les impôts retenus à la source s'enregistrent désormais partout de la même façon : le revenu au brut, et une ligne « Impôts » reliée qui débite les retenues, que ce soit pour un coupon, un dividende ou des intérêts de crowdlending. L'écran Paramètres › Application affiche enfin la bonne version.
+
+Une migration s'applique automatiquement au premier démarrage, après la copie de sauvegarde habituelle. Elle passe au brut les revenus saisis au net avec leur détail fiscal et relie les lignes « Impôts » existantes : les soldes ne changent pas. Aucun réglage `.env` à modifier.
+
 ### Modifié
 
 - Impôts retenus à la source : un coupon, un dividende ou des intérêts de crowdlending s'enregistrent désormais tous de la même façon, au brut, avec une ligne « Impôts » reliée qui débite les retenues. Hamac crée cette ligne et la tient à jour : modifier ou supprimer le revenu la modifie ou la supprime, et elle ne se modifie pas seule. Une ligne « Impôts » déjà saisie à la main pour ces retenues est reprise, pas doublée. La règle vaut pour la saisie, les assistants (MCP) et l'import Bricks.
@@ -191,7 +197,8 @@ Première version publique : une application web auto-hébergée, avec PostgreSQ
 
 - L'application de bureau (Electron) : seule la version web est maintenue. La dernière version de bureau reste disponible au tag `derniere-version-desktop`.
 
-[Non publié]: https://github.com/maxxroot/hamac-finance/compare/v0.5.1...HEAD
+[Non publié]: https://github.com/maxxroot/hamac-finance/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/maxxroot/hamac-finance/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/maxxroot/hamac-finance/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/maxxroot/hamac-finance/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/maxxroot/hamac-finance/compare/v0.4.0...v0.4.1
