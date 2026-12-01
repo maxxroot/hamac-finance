@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { rentalModeFromLeases, type LeaseKind } from "@hamac/core";
+import { rentalModeFromLeases, TAX_LINE_COMMENT, type LeaseKind } from "@hamac/core";
 import type { SqlValue } from "../db/driver";
 
 type Row = Record<string, SqlValue>;
@@ -103,4 +103,34 @@ export function upgradeLegacyEuroFunds(tables: Tables): void {
 export function upgradeLegacyExpenses(tables: Tables): void {
   const expenses = Array.isArray(tables.property_expenses) ? tables.property_expenses : [];
   for (const e of expenses) if (!("recoverable_rate" in e)) e.recoverable_rate = e.category === "copropriete" ? 2 / 3 : 0;
+}
+
+/**
+ * Sauvegarde d'avant les lignes « Impôts » reliées (migration 0036) : mêmes reprises que la migration. Un revenu au
+ * brut et la ligne « Impôts » du même jour, du même compte et du total retenu sont reliés ; un revenu saisi au net avec
+ * son détail passe au brut, et une ligne « Impôts » reliée débite ses retenues. Modifie `tables` en place.
+ */
+export function upgradeLegacyIncomeTaxes(tables: Tables): void {
+  const txs = Array.isArray(tables.transactions) ? tables.transactions : [];
+  if (txs.length === 0 || txs.some((t) => "tax_for_id" in t)) return;
+  const cents = (v: SqlValue | undefined) => (v == null ? 0 : Number(v));
+  const withheld = (t: Row) => cents(t.withheld_income_tax_cents) + cents(t.withheld_social_cents) + cents(t.withheld_foreign_cents);
+  const incomes = txs.filter((t) => (t.type === "interets" || t.type === "dividende") && t.gross_cents != null && withheld(t) > 0);
+  for (const t of txs) t.tax_for_id = null;
+  const linked = new Set<Row>();
+  for (const i of incomes) {
+    if (Math.abs(cents(i.amount_cents) - cents(i.gross_cents)) > 1) continue;
+    const tax = txs.find((x) => x.type === "impots" && x.tax_for_id == null && x.account_id === i.account_id && x.date === i.date && cents(x.amount_cents) === withheld(i));
+    if (tax) {
+      tax.tax_for_id = i.id;
+      linked.add(i);
+    }
+  }
+  for (const i of incomes) {
+    if (linked.has(i) || Math.abs(cents(i.amount_cents) - (cents(i.gross_cents) - withheld(i))) > 2) continue;
+    const comment = str(i.comment) ? `${TAX_LINE_COMMENT} (${str(i.comment)})` : TAX_LINE_COMMENT;
+    txs.push({ id: randomUUID(), date: i.date ?? null, type: "impots", account_id: i.account_id ?? null, amount_cents: withheld(i), comment, tax_for_id: i.id ?? null });
+    linked.add(i);
+  }
+  for (const i of linked) i.amount_cents = i.gross_cents ?? null;
 }

@@ -38,7 +38,7 @@ Ces termes ont un sens précis, dans l'interface comme dans le code :
 - Obligation : quantité = nominal dans la devise du titre ; prix d'achat en % du nominal = (montant − frais − coupon couru) × taux de change / nominal × 100 (taux = 1 en euros). Le coupon couru est calculé d'après la date, sauf s'il est saisi (`accrued`, comme sur l'avis d'opéré).
 - Transfert : une seule opération, compte source → compte de destination.
 
-- Dividende ou intérêts : `amount` reste le net crédité. `gross` et les retenues (`withheld_income_tax`, `withheld_social`, `withheld_foreign`) sont facultatifs. Exception : une plateforme de crowdlending qui prélève les impôts les débite par une opération à part ; la ligne d'intérêts porte alors `amount` = `gross`, ses retenues, et une ligne « impôts » suit pour ce qui est prélevé.
+- Dividende ou intérêts : `gross` et les retenues (`withheld_income_tax`, `withheld_social`, `withheld_foreign`) sont facultatifs. Avec des retenues, `amount` = `gross`, et une opération « impôts » reliée (`tax_for_id`) débite le total retenu, même date, même compte. Le serveur la crée et la tient à jour ; elle part avec le revenu ([décision 0011](../decisions/0011-retenues-revenu-brut-et-ligne-impots.md)).
 
 ## Récapitulatif fiscal
 

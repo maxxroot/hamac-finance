@@ -367,7 +367,7 @@ export interface Transaction {
   comment: string;
   /** Identifiant dans un fichier importé : réimporter le même fichier ne crée pas de doublon. */
   externalId?: string | null;
-  /** Dividende ou intérêts : revenu brut avant toute retenue ; `amount` reste le net crédité, sauf quand les retenues sont débitées à part (crowdlending). */
+  /** Dividende ou intérêts : revenu brut avant toute retenue. Avec des retenues, `amount` vaut le brut et la ligne « Impôts » reliée les débite. */
   gross?: number | null;
   /** Acompte d'impôt (prélèvement forfaitaire non libératoire) retenu à la source. */
   withheldIncomeTax?: number | null;
@@ -380,6 +380,8 @@ export interface Transaction {
    * Les montants de l'opération restent en euros ; montant en devise = montant × taux. null = taux BCE du jour.
    */
   fxRate?: number | null;
+  /** Ligne « Impôts » : revenu dont elle débite les retenues ; créée et tenue à jour par le serveur, jamais saisie. */
+  taxForId?: string | null;
 }
 
 /** Versement mensuel programmé : à partir du mois `fromMonth` (AAAA-MM), `amount` €/mois. 0 = arrêt. */

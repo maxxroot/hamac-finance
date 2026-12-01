@@ -144,21 +144,17 @@ export function crowdSummary(states: readonly CrowdProjectState[]): CrowdSummary
 export type CrowdInterestEntry = Pick<Transaction, "date" | "type" | "accountId" | "amount" | "comment" | "gross" | "withheldIncomeTax" | "withheldSocial">;
 
 /**
- * Lignes du journal pour les intérêts d'un mois sur une plateforme, datées du dernier jour du mois,
- * ou d'aujourd'hui pour le mois en cours : une opération future ne compte pas encore dans les espèces.
- * Sans impôts prélevés : une seule ligne, les intérêts bruts. Avec : les intérêts bruts crédités, puis les impôts
- * débités à part (opération « Impôts »), comme sur le relevé de la plateforme. La ligne d'intérêts garde le brut et les retenues,
- * pour que le récapitulatif fiscal sache que l'impôt est déjà payé.
+ * Intérêts d'un mois sur une plateforme, datés du dernier jour du mois, ou d'aujourd'hui pour le mois en cours :
+ * une opération future ne compte pas encore dans les espèces. Toujours au brut ; avec des impôts prélevés, la ligne
+ * porte aussi le brut et les retenues, et le serveur ajoute la ligne « Impôts » reliée qui les débite
+ * (`withholdingTaxLine`), comme sur le relevé de la plateforme.
  */
-export function crowdInterestEntries(input: { accountId: string; month: string; monthLabel: string; gross: number; withheld: { incomeTax: number; social: number } | null; today: string }): CrowdInterestEntry[] {
+export function crowdInterestEntry(input: { accountId: string; month: string; monthLabel: string; gross: number; withheld: { incomeTax: number; social: number } | null; today: string }): CrowdInterestEntry {
   const [y, m] = input.month.split("-").map(Number);
   const lastDay = `${input.month}-${String(new Date(Date.UTC(y!, m!, 0)).getUTCDate()).padStart(2, "0")}`;
   const date = lastDay > input.today ? input.today : lastDay;
   const gross = roundCents(input.gross);
   const tax = input.withheld ? roundCents(input.withheld.incomeTax + input.withheld.social) : 0;
-  if (!input.withheld || tax <= 0) return [{ date, type: "interets", accountId: input.accountId, amount: gross, comment: `Intérêts de ${input.monthLabel}`, gross: null, withheldIncomeTax: null, withheldSocial: null }];
-  return [
-    { date, type: "interets", accountId: input.accountId, amount: gross, comment: `Intérêts bruts de ${input.monthLabel}`, gross, withheldIncomeTax: roundCents(input.withheld.incomeTax), withheldSocial: roundCents(input.withheld.social) },
-    { date, type: "impots", accountId: input.accountId, amount: tax, comment: `Impôts prélevés sur les intérêts de ${input.monthLabel}`, gross: null, withheldIncomeTax: null, withheldSocial: null },
-  ];
+  if (!input.withheld || tax <= 0) return { date, type: "interets", accountId: input.accountId, amount: gross, comment: `Intérêts de ${input.monthLabel}`, gross: null, withheldIncomeTax: null, withheldSocial: null };
+  return { date, type: "interets", accountId: input.accountId, amount: gross, comment: `Intérêts bruts de ${input.monthLabel}`, gross, withheldIncomeTax: roundCents(input.withheld.incomeTax), withheldSocial: roundCents(input.withheld.social) };
 }

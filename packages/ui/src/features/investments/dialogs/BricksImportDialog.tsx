@@ -43,8 +43,9 @@ export function BricksImportDialog({ platforms, onClose }: { platforms: readonly
     }
   };
 
-  const plan = useMemo(() => (rows && idx ? planBricksImport(rows, accountId, idx.ws.transactions, idx.ws.crowdProjects) : null), [rows, idx, accountId]);
   const account = platforms.find((a) => a.id === accountId);
+  // Prélèvements du fichier répartis entre acompte et prélèvements sociaux aux taux de la plateforme, année par année.
+  const plan = useMemo(() => (rows && idx && account ? planBricksImport(rows, accountId, idx.ws.transactions, idx.ws.crowdProjects, (year) => crowdTaxOf(idx.ws, account, year)) : null), [rows, idx, accountId, account]);
   // Taux de l'année en cours : celle des dernières lignes du fichier, en général.
   const tax = idx && account ? crowdTaxOf(idx.ws, account, new Date().getFullYear()) : null;
   const txOn = (t: { action: PlanAction; externalId: string }) => (t.action === "conflit" ? on.has(t.externalId) : !off.has(t.externalId));
@@ -68,7 +69,7 @@ export function BricksImportDialog({ platforms, onClose }: { platforms: readonly
       {
         accountId,
         // Un conflit accepté devient une opération nouvelle.
-        transactions: selectedTx.map((t) => ({ action: t.action === "conflit" ? ("nouveau" as const) : t.action, id: t.id, externalId: t.externalId, date: t.date, type: t.type, amount: t.amount, comment: t.comment })),
+        transactions: selectedTx.map((t) => ({ action: t.action === "conflit" ? ("nouveau" as const) : t.action, id: t.id, externalId: t.externalId, date: t.date, type: t.type, amount: t.amount, comment: t.comment, gross: t.gross ?? null, withheldIncomeTax: t.withheldIncomeTax ?? null, withheldSocial: t.withheldSocial ?? null })),
         projects: selectedProjects.map(({ changes: _c, ...p }) => p),
       },
       { onSuccess: () => setDone(count) },

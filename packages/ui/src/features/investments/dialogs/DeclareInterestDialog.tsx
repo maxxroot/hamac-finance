@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { crowdInterestEntries, crowdWithholding, formatEur, formatPct, type Account, type CrowdTax } from "@hamac/core";
+import { crowdInterestEntry, crowdWithholding, formatEur, formatPct, type Account, type CrowdTax } from "@hamac/core";
 import { Field, Modal, MoneyInput, Select, TextInput } from "@/shared/components/form";
 import { Button } from "@/shared/components/ui";
 import { formatMonth, todayIso } from "@/shared/lib/numbers";
@@ -39,7 +39,8 @@ export function DeclareInterestDialog({
 
   const submit = () => {
     setError(null);
-    const items = crowdInterestEntries({ accountId, month, monthLabel: formatMonth(month), gross: gross!, withheld: withholding, today: todayIso() });
+    // Les intérêts au brut ; le serveur ajoute la ligne « Impôts » reliée qui débite les retenues.
+    const items = [crowdInterestEntry({ accountId, month, monthLabel: formatMonth(month), gross: gross!, withheld: withholding, today: todayIso() })];
     save.mutate(
       { items },
       {

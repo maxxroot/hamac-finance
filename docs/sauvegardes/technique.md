@@ -8,7 +8,7 @@
 |---|---|---|
 | api | `packages/api/src/system/procedures.ts` | Type `DataDump`, procédures `data.export` et `data.import`. |
 | backend | `packages/backend/src/backup/dump.ts` | Liste `TABLES`, `exportDump`, `importDump`. |
-| backend | `packages/backend/src/backup/dumpUpgrade.ts` | Mise à niveau des anciennes sauvegardes : `upgradeLegacyDump`, `upgradeLegacyRentExceptions`, `upgradeLegacyEuroFunds`. |
+| backend | `packages/backend/src/backup/dumpUpgrade.ts` | Mise à niveau des anciennes sauvegardes : `upgradeLegacyDump`, `upgradeLegacyRentExceptions`, `upgradeLegacyEuroFunds`, `upgradeLegacyExpenses`, `upgradeLegacyIncomeTaxes`. |
 | backend | `packages/backend/src/backup/backup.ts` | `backupBeforeMigration` : copie JSON compressée avant migration. |
 | backend | `packages/backend/src/index.ts` | `createBackend` : copie avant migration, puis `migrate`. |
 | backend | `packages/backend/src/db/migrate.ts` | `pendingMigrations`, `migrate`, table `_hamac_migrations`. |
@@ -61,8 +61,8 @@ Le littéral `confirm: "REMPLACER"` est exigé par le schéma zod : un appel san
 - **Import** (`importDump`), dans l'ordre :
   1. refus si `format` n'est pas `"hamac"`, si `version` n'est pas `1` ou si `tables` n'est pas un objet ;
   2. refus si `engine === "postgres"` et `schemaVersion` plus grand (comparaison de chaînes) que celui de la base : « mettez l'application à jour ». Les sauvegardes du bureau ne sont pas comparées, leur numérotation est à part ;
-  3. mises à niveau en place de `tables` : `upgradeLegacyDump` (baux sans lot, migration 0022), `upgradeLegacyRentExceptions` (suivi strict des loyers, migration 0025), `upgradeLegacyEuroFunds` (fonds euros comme supports, migration 0028). Chacune refait la reprise de la migration correspondante ;
-  4. une transaction : `DELETE` de chaque table dans l'ordre inverse de `TABLES`, puis `INSERT` ligne par ligne dans l'ordre de `TABLES`. Seules les colonnes qui existent dans la table sont reprises ; une table absente du fichier reste vide. Un booléen noté `0`/`1` (bureau) est converti ;
+  3. mises à niveau en place de `tables` : `upgradeLegacyDump` (baux sans lot, migration 0022), `upgradeLegacyRentExceptions` (suivi strict des loyers, migration 0025), `upgradeLegacyEuroFunds` (fonds euros comme supports, migration 0028), `upgradeLegacyExpenses` (part récupérable, migration 0031), `upgradeLegacyIncomeTaxes` (revenus au brut et lignes « Impôts » reliées, migration 0036). Chacune refait la reprise de la migration correspondante ;
+  4. une transaction : `DELETE` de chaque table dans l'ordre inverse de `TABLES`, puis `INSERT` ligne par ligne dans l'ordre de `TABLES`. Seules les colonnes qui existent dans la table sont reprises ; une table absente du fichier reste vide. Dans `transactions`, les lignes « Impôts » reliées (`tax_for_id`) passent après les revenus, à cause de la clé étrangère sur la même table. Un booléen noté `0`/`1` (bureau) est converti ;
   5. suppression de `market.secrets` dans la même transaction.
   Toute erreur annule la transaction et remonte en `RpcError("VALIDATION", "Import impossible : …")`.
 - **Isolement** : l'import n'écrit que dans le schéma du tenant (rôle `hamac_t_<hex>`). Les cours restaurés vont dans `prices` du tenant ; `mergePrices` les classe après les cours communs. La base commune n'est jamais modifiée par une restauration.
@@ -76,7 +76,7 @@ Le littéral `confirm: "REMPLACER"` est exigé par le schéma zod : un appel san
 - `packages/backend/src/backend.test.ts`, bloc « sauvegarde et import » : export puis import dans une autre base, fichier étranger refusé sans rien toucher ; et « garde les montants du document fiscal … et les inclut dans la sauvegarde ».
 - `packages/backend/src/db/postgres.test.ts` : « copie avant migration : écrite une fois, jamais remplacée », « migrations : tenant neuf sans rien à sauvegarder », « restaure une sauvegarde de l'ancien bureau (numéro de schéma à part, booléens 0 ou 1) ».
 - `packages/backend/src/market/market.test.ts` : « une restauration ne modifie pas les cours des autres ».
-- Allers-retours export/import et sauvegardes d'avant une migration, par domaine : `packages/backend/src/handlers/realestate/leases.test.ts`, `packages/backend/src/handlers/realestate/lots.test.ts`, `packages/backend/src/handlers/euroFunds.test.ts`, `packages/backend/src/handlers/loans.test.ts`.
+- Allers-retours export/import et sauvegardes d'avant une migration, par domaine : `packages/backend/src/handlers/realestate/leases.test.ts`, `packages/backend/src/handlers/realestate/lots.test.ts`, `packages/backend/src/handlers/euroFunds.test.ts`, `packages/backend/src/handlers/loans.test.ts`, `packages/backend/src/repo/taxLines.test.ts` (sauvegarde d'avant les lignes « Impôts » reliées, et ligne reliée placée avant son revenu).
 - `packages/ui/src/flows/reglages.flow.test.tsx`, bloc « paramètres › application » : export, fichier étranger refusé, restauration confirmée, erreur du serveur affichée.
 
 ## Limites connues

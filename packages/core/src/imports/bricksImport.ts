@@ -1,12 +1,13 @@
 import { parseDate } from "./csv";
 import type { CrowdProject } from "../investments";
-import type { Transaction, TxType } from "../model";
+import { crowdWithholding, incomeWithheld, type Transaction, type TxType, type WithholdingRates } from "../model";
 import { roundCents } from "../base";
 
 /**
  * Import du fichier de transactions Bricks (en attendant une API). Le fichier fait foi : on en déduit
  * l'état attendu, puis on le compare à Hamac. Réimporter le même fichier ne change donc rien.
- * Une ligne de chaque opération garde l'identifiant Bricks ; les intérêts sont regroupés par mois.
+ * Une ligne de chaque opération garde l'identifiant Bricks ; les intérêts sont regroupés par mois, au brut, avec
+ * les prélèvements à la source en détail : le serveur en tire la ligne « Impôts » reliée, comme pour toute retenue.
  */
 
 const COLUMNS = { id: "id", date: "date", type: "type", status: "statut", project: "propriété", contract: "type de contrat", amount: "montant (€)" } as const;
@@ -56,6 +57,10 @@ export interface PlannedTx {
   type: TxType;
   amount: number;
   comment: string;
+  /** Intérêts : brut et retenues (prélèvements à la source du mois, répartis aux taux de la plateforme). */
+  gross?: number | null;
+  withheldIncomeTax?: number | null;
+  withheldSocial?: number | null;
   note: string | null;
 }
 
@@ -91,14 +96,20 @@ interface Wanted {
   type: TxType;
   amount: number;
   comment: string;
+  gross?: number | null;
+  withheldIncomeTax?: number | null;
+  withheldSocial?: number | null;
 }
+
+const near = (a: number | null | undefined, b: number | null | undefined) => Math.abs((a ?? 0) - (b ?? 0)) < 0.005;
 
 const CONTRACT_LABELS: Record<string, string> = { loan: "Prêt", obligation: "Obligation" };
 
-export function planBricksImport(rows: readonly BricksRow[], accountId: string, existing: readonly Transaction[], projects: readonly CrowdProject[]): BricksPlan {
+/** `rates` : taux de retenue de la plateforme pour une année, pour répartir les prélèvements entre acompte et prélèvements sociaux. */
+export function planBricksImport(rows: readonly BricksRow[], accountId: string, existing: readonly Transaction[], projects: readonly CrowdProject[], rates: (year: number) => WithholdingRates): BricksPlan {
   const valid = rows.filter((r) => r.status === "Validée");
   const wanted: Wanted[] = [];
-  const months = new Map<string, { net: number; date: string }>();
+  const months = new Map<string, { gross: number; withheld: number; date: string }>();
   const unknown = new Set<string>();
   const purchases = new Map<string, { amount: number; start: string; contract: string | null }>();
   const repayments = new Map<string, { amount: number; last: string }>();
@@ -116,8 +127,9 @@ export function planBricksImport(rows: readonly BricksRow[], accountId: string, 
       case "Revenus reversés":
       case "Prélèvement à la source": {
         const key = r.date.slice(0, 7);
-        const m = months.get(key) ?? { net: 0, date: r.date };
-        m.net += r.amount;
+        const m = months.get(key) ?? { gross: 0, withheld: 0, date: r.date };
+        if (r.type === "Revenus reversés") m.gross += r.amount;
+        else m.withheld += -r.amount;
         if (r.date > m.date) m.date = r.date;
         months.set(key, m);
         if (r.type === "Revenus reversés") revenue += r.amount;
@@ -145,8 +157,10 @@ export function planBricksImport(rows: readonly BricksRow[], accountId: string, 
     }
   }
   for (const [key, m] of months) {
-    const net = roundCents(m.net);
-    if (net > 0) wanted.push({ externalId: `bricks:interets:${key}`, date: m.date, type: "interets", amount: net, comment: `Intérêts de ${key} (Bricks)` });
+    const gross = roundCents(m.gross);
+    if (gross <= 0) continue;
+    const tax = m.withheld > 0.005 ? crowdWithholding(gross, rates(+key.slice(0, 4)), roundCents(m.withheld)) : null;
+    wanted.push({ externalId: `bricks:interets:${key}`, date: m.date, type: "interets", amount: gross, comment: `Intérêts de ${key} (Bricks)`, gross: tax ? gross : null, withheldIncomeTax: tax?.incomeTax ?? null, withheldSocial: tax?.social ?? null });
   }
 
   const own = existing.filter((t) => t.accountId === accountId);
@@ -157,7 +171,7 @@ export function planBricksImport(rows: readonly BricksRow[], accountId: string, 
   for (const w of wanted) {
     const cur = byExternal.get(w.externalId);
     if (cur) {
-      if (cur.date === w.date && cur.type === w.type && Math.abs(cur.amount - w.amount) < 0.005) unchanged++;
+      if (cur.date === w.date && cur.type === w.type && near(cur.amount, w.amount) && near(cur.gross, w.gross) && near(incomeWithheld(cur), incomeWithheld(w))) unchanged++;
       else plan.push({ ...w, action: "modifie", id: cur.id, note: `Était ${cur.amount.toLocaleString("fr-FR")} €` });
       continue;
     }
@@ -165,7 +179,7 @@ export function planBricksImport(rows: readonly BricksRow[], accountId: string, 
       // Des intérêts déjà déclarés à la main sur ce mois feraient double emploi.
       const month = manual.filter((t) => t.type === "interets" && t.date.slice(0, 7) === w.date.slice(0, 7));
       if (month.length) {
-        plan.push({ ...w, action: "conflit", id: null, note: `Déjà ${month.reduce((s, t) => s + t.amount, 0).toLocaleString("fr-FR")} € déclarés à la main ce mois-là` });
+        plan.push({ ...w, action: "conflit", id: null, note: `Déjà ${month.reduce((s, t) => s + (t.gross ?? t.amount), 0).toLocaleString("fr-FR")} € déclarés à la main ce mois-là` });
         continue;
       }
     } else {

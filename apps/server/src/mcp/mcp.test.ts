@@ -67,12 +67,13 @@ describe("lecture", () => {
     expect(missing.text).toContain("list_accounts");
   });
 
-  it("revenu avec détail fiscal : brut et retenues renvoyés avec le montant crédité", async () => {
-    await call("transactions.upsert", { date: "2026-02-01", type: "dividende", accountId: pea, assetId: etf, amount: 7, gross: 10, withheldIncomeTax: 1.28, withheldSocial: 1.72 });
+  it("revenu avec détail fiscal : au brut avec ses retenues, et sa ligne « Impôts » reliée", async () => {
+    const saved = await call("transactions.upsert", { date: "2026-02-01", type: "dividende", accountId: pea, assetId: etf, amount: 10, gross: 10, withheldIncomeTax: 1.28, withheldSocial: 1.72 });
     const { tool } = await connect("read");
-    const [income, purchase] = (await tool("list_transactions", { accountId: pea })).json.transactions;
-    expect(income).toMatchObject({ amount: 7, gross: 10, withheldIncomeTax: 1.28, withheldSocial: 1.72, withheldForeign: 0 });
-    expect(purchase).not.toHaveProperty("gross");
+    const listed = (await tool("list_transactions", { accountId: pea })).json.transactions;
+    expect(listed.find((t: { type: string }) => t.type === "dividende")).toMatchObject({ amount: 10, gross: 10, withheldIncomeTax: 1.28, withheldSocial: 1.72, withheldForeign: 0 });
+    expect(listed.find((t: { type: string }) => t.type === "impots")).toMatchObject({ amount: 3, taxForId: saved.id });
+    expect(listed.find((t: { type: string }) => t.type === "achat")).not.toHaveProperty("gross");
   });
 
   it("titres filtrés par ISIN, comparaison d'un relevé de situation", async () => {

@@ -1660,11 +1660,16 @@ describe("import Bricks : cas particuliers", () => {
     await user.click(applyButton());
     expect(await dialog.findByText("2 changement(s) appliqué(s).")).toBeTruthy();
     const txs = (await workspace()).transactions;
+    // Intérêts au brut, et leurs prélèvements en ligne « Impôts » reliée.
     expect(txs.map((t) => [t.type, t.amount, t.externalId ?? null]).sort()).toEqual([
+      ["impots", 3, null],
+      ["interets", 10, "bricks:interets:2026-03"],
       ["interets", 4, null],
-      ["interets", 7, "bricks:interets:2026-03"],
       ["versement", 1000, "bricks:d1"],
     ]);
+    const imported = txs.find((t) => t.externalId === "bricks:interets:2026-03")!;
+    expect(imported).toMatchObject({ gross: 10, withheldIncomeTax: 1.5, withheldSocial: 1.5 });
+    expect(txs.find((t) => t.type === "impots")?.taxForId).toBe(imported.id);
     // Une fois fini, plus de bouton d'application ; fermer prévient le parent.
     expect(dialog.queryByRole("button", { name: /^Appliquer/ })).toBeNull();
     await user.click(dialog.getAllByRole("button", { name: "Fermer" }).at(-1)!);

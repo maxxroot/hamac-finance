@@ -781,12 +781,13 @@ async function seedTaxes(report = false) {
   const etf = await id("assets.upsert", { kind: "etf", name: "ETF fictif", priceSource: "manuel" });
   const tx = (date: string, type: string, accountId: string, amount: number, extra: Record<string, unknown> = {}) => rpc("transactions.upsert", { date, type, accountId, amount, ...extra });
   const first = `${year}-01-01`;
-  // Compte-titres qui retient l'impôt : une plus-value deux ans avant, des dividendes avec leur détail fiscal.
+  // Compte-titres qui retient l'impôt : une plus-value deux ans avant, des dividendes au brut avec leur détail fiscal
+  // (le serveur ajoute leur ligne « Impôts » reliée de 31,40 €).
   await tx(`${year - 3}-01-10`, "apport_initial", acc.cto1, 30_000);
   await tx(`${year - 2}-02-01`, "achat", acc.cto1, 5_000, { assetId: action, quantity: 50 });
   await tx(`${year - 2}-09-10`, "vente", acc.cto1, 8_000, { assetId: action, quantity: 50 });
-  await tx(`${year - 1}-05-20`, "dividende", acc.cto1, 68.6, { assetId: etf, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 });
-  await tx(first, "dividende", acc.cto1, 68.6, { gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 });
+  await tx(`${year - 1}-05-20`, "dividende", acc.cto1, 100, { assetId: etf, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 });
+  await tx(first, "dividende", acc.cto1, 100, { gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 });
   await tx(first, "impots", acc.cto1, 25);
   // Compte-titres qui ne retient rien : dividendes entièrement à déclarer, puis une moins-value reportable.
   await tx(`${year - 3}-01-10`, "apport_initial", acc.cto2, 10_000);
@@ -988,7 +989,7 @@ describe("impôts", () => {
     const cto = await rpc<{ id: string }>("accounts.upsert", { kind: "cto", name: "CTO retenue", institutionId: retenue });
     await rpc("transactions.upsert", { date: `${year - 2}-01-10`, type: "apport_initial", accountId: cto.id, amount: 5_000 });
     // Au premier janvier de l'année : toujours dans l'année de revenus de la prochaine déclaration, quelle que soit la date du jour.
-    for (const date of [`${year - 1}-05-20`, `${year}-01-01`]) await rpc("transactions.upsert", { date, type: "dividende", accountId: cto.id, amount: 68.6, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 });
+    for (const date of [`${year - 1}-05-20`, `${year}-01-01`]) await rpc("transactions.upsert", { date, type: "dividende", accountId: cto.id, amount: 100, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 });
     show(<Impots />);
     const due = (await screen.findByText(/^1\. À payer/, {}, { timeout: 30_000 })).closest("div.rounded-2xl") as HTMLElement;
     expect(await within(due).findByText("Remboursement attendu")).toBeTruthy();
@@ -1079,7 +1080,7 @@ describe("journal", () => {
     const newest = firstDate();
     await user.click(screen.getByRole("button", { name: "Date" }));
     expect(firstDate()).not.toBe(newest);
-    for (const col of ["Compte", "Opération", "Titre", "Montant", "Quantité", "Frais ou retenues", "Commentaire"]) {
+    for (const col of ["Compte", "Opération", "Titre", "Montant", "Quantité", "Frais", "Commentaire"]) {
       await user.click(screen.getByRole("button", { name: col }));
       expect(screen.getByRole("columnheader", { name: col }).getAttribute("aria-sort")).not.toBe("none");
       await user.click(screen.getByRole("button", { name: col }));
@@ -1115,6 +1116,23 @@ describe("journal", () => {
     await waitFor(() => expect(screen.queryByText("Frais de tenue")).toBeNull());
     expect(confirm).toHaveBeenLastCalledWith("Supprimer cette opération ?");
     expect((await workspace()).transactions).toHaveLength(6);
+  }, 60_000);
+
+  it("ligne « Impôts » reliée : elle ouvre son revenu, ne se supprime pas seule, et part avec lui", async () => {
+    const user = userEvent.setup();
+    const cto = (await rpc<{ id: string }>("accounts.upsert", { kind: "cto", name: "CTO fictif" })).id;
+    await rpc("transactions.upsert", { date: `${year - 1}-06-01`, type: "dividende", accountId: cto, amount: 100, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6, comment: "Dividende fictif" });
+    show(<Journal />, "/journal");
+    await screen.findByText("Impôts retenus à la source (Dividende fictif)");
+    const tax = rowOf("Impôts retenus à la source");
+    expect(within(tax).queryByRole("button", { name: "Supprimer" })).toBeNull();
+    await user.click(within(tax).getByRole("button", { name: "Modifier le revenu" }));
+    const dialog = await screen.findByRole("dialog", { name: "Modifier l'opération" });
+    expect((within(dialog).getByLabelText("Montant brut") as HTMLInputElement).value).toBe("100");
+    await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    await user.click(within(rowOf(/^(?!.*Impôts retenus).*Dividende fictif/s)).getByRole("button", { name: "Supprimer" }));
+    expect(confirm).toHaveBeenLastCalledWith("Supprimer ce revenu et sa ligne « Impôts » ?");
+    await waitFor(async () => expect((await workspace()).transactions).toEqual([]));
   }, 60_000);
 
   it("versements programmés : renvoi vers la page Versements, ou mois déclaré manqué", async () => {
@@ -1163,7 +1181,7 @@ describe("journal", () => {
     expect(mime).toBe("text/csv;charset=utf-8");
     // Seule la ligne affichée est exportée, avec le nom et l'ISIN du titre.
     expect(csv.split("\r\n")).toHaveLength(2);
-    expect(csv).toContain("Date;Compte;Opération;Titre;ISIN;Montant;Quantité;Frais;Brut;Retenues;Vers le compte;Commentaire");
+    expect(csv).toContain("Date;Compte;Opération;Titre;ISIN;Montant;Quantité;Frais;Brut;Vers le compte;Commentaire");
     expect(csv).toContain("ETF fictif;FR0000000001;1002,00".replace(",00", ""));
 
     await user.click(screen.getByRole("button", { name: /Importer/ }));
@@ -1442,42 +1460,36 @@ describe("fenêtre de saisie d'une opération", () => {
     expect((await workspace()).transactions).toMatchObject([{ type: "achat", amount: 992, fee: 2, accrued: 10 }]);
   });
 
-  it("dividende sur un compte-titres : détail fiscal facultatif, calcul depuis le net ou le brut, écarts signalés", async () => {
+  it("dividende sur un compte-titres : au brut, retenues calculées ou retrouvées depuis le net, ligne « Impôts » reliée", async () => {
     const inst = await rpc<{ id: string }>("institutions.upsert", { name: "Courtier fictif", kind: "courtier", tax: { withholds: true, withheldIncomeTax: 0.128, withheldSocial: 0.186 } });
     const cto = (await rpc<{ id: string }>("accounts.upsert", { kind: "cto", name: "CTO fictif", institutionId: inst.id })).id;
     const etf = await rpc<{ id: string }>("assets.upsert", { kind: "etf", name: "ETF fictif", priceSource: "manuel" });
     const { dialog, onClose, user } = await openDialog({ accountId: cto, type: "dividende", assetId: etf.id });
-    expect(within(dialog).getByText("Détail fiscal (facultatif)")).toBeTruthy();
-    await typeInto(user, label(dialog, "Montant crédité"), "68.6");
-    await user.click(within(dialog).getByRole("button", { name: "Calculer le brut d'après le net" }));
-    expect(label(dialog, "Revenu brut").value).toBe("100");
+    expect(within(dialog).getByText("Retenues à la source (facultatif)")).toBeTruthy();
+    // Seul le net est connu : le brut et les retenues se retrouvent aux taux de l'établissement.
+    await typeInto(user, label(dialog, "Seulement le net crédité ?"), "68.6");
+    await user.click(within(dialog).getByRole("button", { name: "Retrouver le brut" }));
+    expect(label(dialog, "Montant brut").value).toBe("100");
     expect(label(dialog, "Acompte d'impôt retenu").value).toBe("12,8");
     expect(label(dialog, "Prélèvements sociaux retenus").value).toBe("18,6");
-    expect(within(dialog).queryByText(/diffère du montant crédité/)).toBeNull();
-    // Le brut saisi : le calcul part de lui, et le net va dans le montant crédité.
-    await typeInto(user, label(dialog, "Revenu brut"), "200");
-    await user.click(within(dialog).getByRole("button", { name: "Calculer retenues et net" }));
-    expect(label(dialog, "Montant crédité").value).toBe("137,2");
-    // Le brut tapé comme montant : signalé.
-    await typeInto(user, label(dialog, "Montant crédité"), "200");
-    expect(within(dialog).getByText(/Le montant crédité est égal au brut/)).toBeTruthy();
-    await typeInto(user, label(dialog, "Montant crédité"), "68.6");
-    // Un brut qui ne colle pas avec les retenues est signalé, un brut inférieur au net est refusé.
-    await typeInto(user, label(dialog, "Revenu brut"), "120");
-    await typeInto(user, label(dialog, "Acompte d'impôt retenu"), "12.8");
-    await typeInto(user, label(dialog, "Prélèvements sociaux retenus"), "18.6");
-    expect(within(dialog).getByText(/Le brut moins les retenues diffère du montant crédité de/)).toBeTruthy();
-    await typeInto(user, label(dialog, "Revenu brut"), "50");
-    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
-    expect(await within(dialog).findByText("Le brut ne peut pas être inférieur au montant reçu.")).toBeTruthy();
-    await typeInto(user, label(dialog, "Revenu brut"), "100");
-    await typeInto(user, label(dialog, "Retenue à l'étranger"), "0");
+    expect(within(dialog).getByText("Net crédité sur le compte :").textContent).toMatch(/68,60/);
+    // Le brut changé : les retenues se recalculent d'un clic.
+    await typeInto(user, label(dialog, "Montant brut"), "200");
+    await user.click(within(dialog).getByRole("button", { name: "Calculer les retenues" }));
+    expect(label(dialog, "Prélèvements sociaux retenus").value).toBe("37,2");
+    // Des retenues au-delà du brut sont signalées.
+    await typeInto(user, label(dialog, "Acompte d'impôt retenu"), "250");
+    expect(within(dialog).getByText(/dépassent le montant brut/)).toBeTruthy();
+    await typeInto(user, label(dialog, "Acompte d'impôt retenu"), "25.6");
     await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect((await workspace()).transactions).toMatchObject([{ type: "dividende", amount: 68.6, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 }]);
+    const txs = (await workspace()).transactions;
+    const income = txs.find((t: { type: string }) => t.type === "dividende");
+    expect(income).toMatchObject({ amount: 200, gross: 200, withheldIncomeTax: 25.6, withheldSocial: 37.2 });
+    expect(txs.find((t: { type: string }) => t.type === "impots")).toMatchObject({ amount: 62.8, taxForId: income.id });
   });
 
-  it("coupon d'une obligation : le coupon prévu se reprend, brut, retenues et net crédité", async () => {
+  it("coupon d'une obligation : le coupon prévu se reprend, au brut avec ses retenues", async () => {
     const inst = await rpc<{ id: string }>("institutions.upsert", { name: "Courtier fictif", kind: "courtier", tax: { withholds: true, withheldIncomeTax: 0.128, withheldSocial: 0.186 } });
     const cto = (await rpc<{ id: string }>("accounts.upsert", { kind: "cto", name: "CTO fictif", institutionId: inst.id })).id;
     // Coupon annuel qui tombe aujourd'hui (échéance dans trois ans, même jour), ligne achetée l'an dernier.
@@ -1490,11 +1502,14 @@ describe("fenêtre de saisie d'une opération", () => {
     const { dialog, onClose, user } = await openDialog({ accountId: cto, type: "interets", assetId: bond.id });
     expect(within(dialog).getByText(/Coupon prévu le .* : 100,00\s€ brut, pour 2\s000,00\s€ de nominal\./)).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Reprendre ce coupon" }));
-    expect(label(dialog, "Revenu brut").value).toBe("100");
-    expect(label(dialog, "Montant crédité").value).toBe("68,6");
+    expect(label(dialog, "Montant brut").value).toBe("100");
+    expect(label(dialog, "Acompte d'impôt retenu").value).toBe("12,8");
     await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect((await workspace()).transactions.find((t: { type: string }) => t.type === "interets")).toMatchObject({ amount: 68.6, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 });
+    const txs = (await workspace()).transactions;
+    const income = txs.find((t: { type: string }) => t.type === "interets");
+    expect(income).toMatchObject({ amount: 100, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 });
+    expect(txs.find((t: { taxForId?: string }) => t.taxForId === income.id)?.amount).toBe(31.4);
   });
 
   it("correction : un montant négatif est permis, et seulement pour une correction", async () => {
@@ -2078,7 +2093,7 @@ describe("aide à la déclaration", () => {
   it("fiche sans opération pour l'année choisie, et aucun établissement à saisir", async () => {
     const user = userEvent.setup();
     const acc = await seedTaxes(true);
-    await rpc("transactions.upsert", { date: `${year - 5}-04-01`, type: "dividende", accountId: acc.cto1, amount: 10, gross: 14.5, withheldIncomeTax: 1.8, withheldSocial: 2.7 });
+    await rpc("transactions.upsert", { date: `${year - 5}-04-01`, type: "dividende", accountId: acc.cto1, amount: 14.5, gross: 14.5, withheldIncomeTax: 1.8, withheldSocial: 2.7 });
     show(<Declaration />);
     await screen.findByRole("heading", { name: "Aide à la déclaration" }, { timeout: 30_000 });
     await user.selectOptions(screen.getByLabelText("Année de revenus"), String(year - 5));

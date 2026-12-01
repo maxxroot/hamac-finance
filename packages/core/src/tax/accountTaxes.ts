@@ -129,7 +129,8 @@ export function accountTaxDetails(data: EngineData, state: PortfolioState, crypt
       const socialDue = socialRateFor(year, "patrimoine", p);
       if (t.type === "impots") {
         journalTaxes += t.amount;
-        if (!computed) at(year).atSource += t.amount;
+        // Une ligne reliée débite les retenues notées sur son revenu, déjà comptées avec lui : jamais deux fois.
+        if (!computed && !t.taxForId) at(year).atSource += t.amount;
         continue;
       }
       if (t.type !== "interets" && t.type !== "dividende") continue;

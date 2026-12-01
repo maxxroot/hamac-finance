@@ -3,7 +3,7 @@ import { one } from "../db/driver";
 import { RpcError, type investmentsProcedures } from "@hamac/api";
 import { crowdExtensionError } from "@hamac/core";
 import * as t from "../db/schema";
-import { mapBondPlan, mapCrowdProject } from "../repo";
+import { mapBondPlan, mapCrowdProject, syncTaxLine } from "../repo";
 import { newId, nowIso, toCents } from "../db/units";
 import { OK, type DomainHandlers } from "./_types";
 
@@ -57,13 +57,18 @@ export const investmentsHandlers: DomainHandlers<typeof investmentsProcedures> =
     const now = nowIso();
     // Tout ou rien, et sans doublon même si le même import est envoyé deux fois.
     await ctx.raw.transaction(async () => {
-      const addTx = "INSERT INTO transactions (id, date, type, account_id, amount_cents, comment, external_id) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING";
-      const setTx = "UPDATE transactions SET date = ?, type = ?, amount_cents = ?, comment = ?, external_id = ?, updated_at = ? WHERE id = ? AND account_id = ?";
+      const addTx = "INSERT INTO transactions (id, date, type, account_id, amount_cents, comment, external_id, gross_cents, withheld_income_tax_cents, withheld_social_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING";
+      const setTx = "UPDATE transactions SET date = ?, type = ?, amount_cents = ?, comment = ?, external_id = ?, gross_cents = ?, withheld_income_tax_cents = ?, withheld_social_cents = ?, updated_at = ? WHERE id = ? AND account_id = ? AND tax_for_id IS NULL";
       const delTx = "DELETE FROM transactions WHERE id = ? AND account_id = ? AND external_id IS NOT NULL";
+      const cents = (v: number | null) => (v == null ? null : toCents(v));
       for (const x of transactions) {
-        if (x.action === "nouveau") await ctx.raw.run(addTx, [newId(), x.date, x.type, accountId, toCents(x.amount), x.comment, x.externalId]);
-        else if (x.action === "modifie" && x.id) await ctx.raw.run(setTx, [x.date, x.type, toCents(x.amount), x.comment, x.externalId, now, x.id, accountId]);
+        const detail = [cents(x.gross), cents(x.withheldIncomeTax), cents(x.withheldSocial)];
+        const txId = x.action === "nouveau" ? newId() : x.id;
+        if (x.action === "nouveau") await ctx.raw.run(addTx, [txId, x.date, x.type, accountId, toCents(x.amount), x.comment, x.externalId, ...detail]);
+        else if (x.action === "modifie" && x.id) await ctx.raw.run(setTx, [x.date, x.type, toCents(x.amount), x.comment, x.externalId, ...detail, now, x.id, accountId]);
         else if (x.action === "retire" && x.id) await ctx.raw.run(delTx, [x.id, accountId]);
+        // Retenues des intérêts : la ligne « Impôts » reliée suit, comme pour toute écriture d'un revenu.
+        if (txId && x.action !== "retire") await syncTaxLine(ctx.raw, txId);
       }
       const addProject = "INSERT INTO crowd_projects (id, account_id, name, amount_cents, start_date, repayment, status, status_date, repaid_capital_cents, comment, external_id) VALUES (?, ?, ?, ?, ?, 'in_fine', ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING";
       const setProject = "UPDATE crowd_projects SET amount_cents = ?, start_date = ?, status = ?, status_date = ?, repaid_capital_cents = ?, external_id = ?, updated_at = ? WHERE id = ? AND account_id = ?";

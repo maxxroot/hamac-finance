@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { crowdWithholding, defaultParams, type Account, type Asset, type ContributionPlan, type Institution, type PricePoint, type Transaction } from "../model";
+import { crowdWithholding, withholdingTaxLine, defaultParams, type Account, type Asset, type ContributionPlan, type Institution, type PricePoint, type Transaction } from "../model";
 import { advisedMonthlyPurchase, computePortfolio, splitByTarget, type EngineData } from "./engine";
 import { embeddedFee } from "../base";
-import { crowdInterestEntries } from "../investments";
+import { crowdInterestEntry } from "../investments";
 import { buildHistory } from "./history";
 import { NO_PROPERTY_DETAILS, type Property } from "../realestate";
 import type { Loan } from "../loans";
@@ -336,7 +336,8 @@ describe("historique reconstruit", () => {
     const p = defaultParams(new Date(2026, 0, 1));
     const account = { id: "c", kind: "crowdlending", livretType: null, name: "c", institutionId: "e", openedOn: null, depositCeiling: null, rate: null, role: "", beneficiaryClause: false, share: 1, entryFeeRate: null, managementFeeRate: null, monthsToInvest: null, inAllocation: null, sortOrder: 0, archived: false } as Account;
     const institution = { id: "e", name: "e", kind: "crowdlending", website: "", score: null, comment: "", offers: { crowdlending: { taxWithheld: true, taxRate: 0.314 } } } as Institution;
-    const lines = crowdInterestEntries({ accountId: "c", month: "2026-03", monthLabel: "mars 2026", gross: 100, withheld: crowdWithholding(100, { incomeTax: 0.128, social: 0.186 }), today: "2026-06-01" });
+    const entry = crowdInterestEntry({ accountId: "c", month: "2026-03", monthLabel: "mars 2026", gross: 100, withheld: crowdWithholding(100, { incomeTax: 0.128, social: 0.186 }), today: "2026-06-01" });
+    const lines = [entry, { ...withholdingTaxLine(entry)!, gross: null, withheldIncomeTax: null, withheldSocial: null }];
     const transactions = lines.map((l, i) => ({ id: `t${i}`, assetId: null, counterAccountId: null, quantity: null, fee: null, ...l }) as Transaction);
     const d: EngineData = { params: p, accounts: [account], assets: [], plans: [], skips: [], prices: [], institutions: [institution], transactions };
     const row = yearlyTaxes(d, cryptoTax(d, "2026-06-01"), "2026-06-01", []).find((y) => y.year === 2026)!;

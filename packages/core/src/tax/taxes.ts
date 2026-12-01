@@ -1,5 +1,5 @@
 import { addMonths, roundCents } from "../base";
-import { crowdTaxOf, incomeTaxRate, isRetirementPlan, retirementYear, type CrowdTax, type PlanParams } from "../model";
+import { crowdTaxOf, incomeNet, incomeTaxRate, isRetirementPlan, retirementYear, type CrowdTax, type PlanParams } from "../model";
 import { securitiesGains, type AccountState, type Disposal, type EngineData, type PortfolioState } from "../portfolio";
 import { socialRateFor } from "./fiscalRules";
 import type { CryptoTaxReport } from "./cryptoTax";
@@ -163,7 +163,8 @@ export function yearlyTaxes(data: EngineData, crypto: CryptoTaxReport, asOf: str
     const inYear = data.transactions.filter((t) => t.date.startsWith(`${year}-`) && t.date <= asOf);
     const avInterestNet = inYear.filter((t) => t.type === "interets" && kind.get(t.accountId) === "assurance_vie").reduce((s, t) => s + t.amount, 0);
     const coupons = inYear.filter((t) => (t.type === "interets" || t.type === "dividende") && kind.get(t.accountId) === "cto");
-    const couponsNet = coupons.reduce((s, t) => s + t.amount, 0);
+    // Net crédité : un revenu soumis à retenue est au brut, sa ligne « Impôts » reliée débite les retenues.
+    const couponsNet = coupons.reduce((s, t) => s + incomeNet(t), 0);
     const socialDue = socialRateFor(year, "patrimoine", p);
     // Plateforme qui prélève : retenues déjà payées, puis régularisation de l'impôt à la déclaration (`crowdDueAtDeclaration`).
     let crowdReceived = 0;

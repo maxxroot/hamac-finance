@@ -5,7 +5,7 @@ import { SortTh, useSortable } from "@/shared/lib/sort";
 import { downloadText, toCsv } from "@/shared/lib/files";
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { TX_LABELS, TX_TYPES, isScheduled, type Transaction, type TxType } from "@hamac/core";
+import { TX_LABELS, TX_TYPES, incomeWithheld, isScheduled, type Transaction, type TxType } from "@hamac/core";
 import { Onboarding, supportsLabel, TransactionDialog, useJournal, type TxPreset } from "@/features/entry";
 import { Amount } from "@/shared/components/Amount";
 import { Select, TextInput } from "@/shared/components/form";
@@ -14,7 +14,8 @@ import { Badge, Button, Card, PageHeader } from "@/shared/components/ui";
 import { formatDate, formatQty } from "@/shared/lib/numbers";
 import { useMutate, useWorkspaceIndex } from "@/shared/lib/workspace";
 import { dateOrderKey } from "@/features/journal/lib/dateOrder";
-import { withheldDetail, withheldTotal } from "@/features/journal/lib/withheld";
+import { withheldDetail } from "@/features/journal/lib/withheld";
+import { journalCsvRows } from "@/features/journal/lib/journalCsv";
 
 /** Sens de l'opération pour le compte principal : + entrée, − sortie, 0 interne. */
 function direction(t: Transaction): 1 | -1 | 0 {
@@ -94,6 +95,9 @@ export function Journal() {
   }, [idx, all, account, type, year, q, du, au]);
 
   const dateKey = useMemo(() => dateOrderKey(idx?.ws.transactions ?? []), [idx]);
+  // Ligne « Impôts » reliée : elle suit son revenu, qu'on ouvre à sa place.
+  const byId = useMemo(() => new Map((idx?.ws.transactions ?? []).map((t) => [t.id, t])), [idx]);
+  const open = (t: Transaction) => setEditing((t.taxForId && byId.get(t.taxForId)) || t);
   const { sorted, by } = useSortable(
     rows,
     {
@@ -103,7 +107,7 @@ export function Journal() {
       titre: (t) => (t.assetId ? idx?.assetById.get(t.assetId)?.name : null),
       montant: (t) => direction(t) * t.amount,
       quantite: (t) => t.quantity,
-      frais: (t) => t.fee ?? withheldTotal(t),
+      frais: (t) => t.fee,
       commentaire: (t) => t.comment || null,
     },
     { key: "date", dir: "desc" },
@@ -128,23 +132,7 @@ export function Journal() {
               onClick={() =>
                 downloadText(
                   `hamac-journal-${new Date().toISOString().slice(0, 10)}.csv`,
-                  toCsv([
-                    ["Date", "Compte", "Opération", "Titre", "ISIN", "Montant", "Quantité", "Frais", "Brut", "Retenues", "Vers le compte", "Commentaire"],
-                    ...rows.map((t) => [
-                      t.date,
-                      idx.accountById.get(t.accountId)?.name,
-                      TX_LABELS[t.type],
-                      t.assetId ? idx.assetById.get(t.assetId)?.name : "",
-                      t.assetId ? idx.assetById.get(t.assetId)?.isin : "",
-                      t.amount,
-                      t.quantity,
-                      t.fee,
-                      t.gross,
-                      withheldTotal(t),
-                      t.counterAccountId ? idx.accountById.get(t.counterAccountId)?.name : "",
-                      t.comment,
-                    ]),
-                  ]),
+                  toCsv(journalCsvRows(rows, idx)),
                   "text/csv;charset=utf-8",
                 )
               }
@@ -214,7 +202,7 @@ export function Journal() {
               Quantité
             </SortTh>
             <SortTh {...by("frais")} align="right">
-              Frais ou retenues
+              Frais
             </SortTh>
             <SortTh {...by("commentaire")}>Commentaire</SortTh>
             <Th />
@@ -230,7 +218,7 @@ export function Journal() {
             const dir = direction(t);
             const planned = isScheduled(t);
             return (
-              <Tr key={t.id} className="group cursor-pointer" onDoubleClick={() => (planned ? navigate("/versements") : setEditing(t))}>
+              <Tr key={t.id} className="group cursor-pointer" onDoubleClick={() => (planned ? navigate("/versements") : open(t))}>
                 <Td className="num whitespace-nowrap text-fg-muted">{formatDate(t.date)}</Td>
                 <Td className="whitespace-nowrap">
                   <AccountLink account={acc} />
@@ -250,15 +238,15 @@ export function Journal() {
                   </span>
                 </Td>
                 <Td className="max-w-48 truncate">{supportsLabel(t, (id) => idx.assetById.get(id)?.name)}</Td>
-                <Td align="right">
+                <Td align="right" title={withheldDetail(t) ?? undefined}>
                   {/* Un arbitrage ne fait ni entrer ni sortir d'argent : son montant s'affiche sans signe. */}
                   <Amount value={dir === 0 ? t.amount : dir * t.amount} signed={t.type !== "transfert" && t.type !== "achat" && dir !== 0} />
                 </Td>
                 <Td align="right" className="text-fg-muted">
                   {formatQty(t.quantity)}
                 </Td>
-                <Td align="right" className="text-fg-muted" title={withheldDetail(t) ?? undefined}>
-                  {t.fee ? <Amount value={t.fee} /> : withheldTotal(t) ? <Amount value={withheldTotal(t)!} /> : ""}
+                <Td align="right" className="text-fg-muted">
+                  {t.fee ? <Amount value={t.fee} /> : ""}
                 </Td>
                 <Td className="max-w-48 truncate text-fg-muted" title={t.comment || undefined}>{t.comment}</Td>
                 <Td className="w-20">
@@ -286,16 +274,23 @@ export function Journal() {
                     </div>
                   ) : (
                     <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-                      <button className="rounded p-1.5 text-fg-muted hover:bg-surface-3 hover:text-fg" onClick={() => setEditing(t)} aria-label="Modifier">
+                      <button
+                        className="rounded p-1.5 text-fg-muted hover:bg-surface-3 hover:text-fg"
+                        onClick={() => open(t)}
+                        aria-label={t.taxForId ? "Modifier le revenu" : "Modifier"}
+                        title={t.taxForId ? "Retenues d'un revenu : modifier le revenu" : undefined}
+                      >
                         <Pencil size={14} />
                       </button>
-                      <button
-                        className="rounded p-1.5 text-fg-muted hover:bg-negative/15 hover:text-negative"
-                        aria-label="Supprimer"
-                        onClick={() => confirm("Supprimer cette opération ?") && del.mutate({ id: t.id })}
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      {!t.taxForId && (
+                        <button
+                          className="rounded p-1.5 text-fg-muted hover:bg-negative/15 hover:text-negative"
+                          aria-label="Supprimer"
+                          onClick={() => confirm(incomeWithheld(t) > 0 ? "Supprimer ce revenu et sa ligne « Impôts » ?" : "Supprimer cette opération ?") && del.mutate({ id: t.id })}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   )}
                 </Td>

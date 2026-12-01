@@ -106,6 +106,22 @@ describe("suppressions avec accord préalable", () => {
     expect((await tool("apply_deletion", { deletionId: preview.deletionId })).text).toContain("refaites prepare_deletion");
   });
 
+  it("revenu avec retenues : au brut, sa ligne « Impôts » reliée suit et ne se supprime pas seule", async () => {
+    const { tool } = await connect();
+    const cto = (await tool("save_account", { kind: "cto", name: "CTO" })).json;
+    const income = (await tool("save_transaction", { date: "2026-11-30", type: "interets", accountId: cto.id, amount: 100, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 })).json;
+    const listed = (await tool("list_transactions", { type: "impots" })).json.transactions;
+    expect(listed).toEqual([expect.objectContaining({ amount: 31.4, taxForId: income.id })]);
+    // Saisi au net : refusé, avec la règle.
+    expect((await tool("save_transaction", { date: "2026-11-30", type: "interets", accountId: cto.id, amount: 68.6, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 })).text).toContain("au brut");
+    expect((await tool("save_transaction", { id: listed[0].id, amount: 1 })).text).toContain("suit ce revenu");
+    expect((await tool("prepare_deletion", { kind: "transaction", id: listed[0].id })).text).toContain("supprimez ou corrigez le revenu");
+    const preview = (await tool("prepare_deletion", { kind: "transaction", id: income.id })).json;
+    expect(preview.consequences.join(" ")).toContain("ligne « Impôts » reliée de 31.4 €");
+    await tool("apply_deletion", { deletionId: preview.deletionId });
+    expect((await call("workspace.load")).transactions).toEqual([]);
+  });
+
   it("un compte qui a des opérations ne se supprime pas : l'assistant propose d'archiver", async () => {
     const { tool } = await connect();
     const pea = (await tool("save_account", { kind: "pea", name: "PEA" })).json;

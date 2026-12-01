@@ -1,5 +1,6 @@
 import { isForeign } from "../base";
 import { holdsEuroFunds, TX_LABELS, TX_NEEDS_ASSET, TX_OPTIONAL_ASSET, type Account, type AccountKind, type Asset, type AssetKind, type Transaction, type TxType } from "./domain";
+import { incomeWithheld, isIncomeType } from "./incomeWithholding";
 
 /** Ce titre peut-il être détenu dans ce compte ? Un PER bancaire n'a pas de fonds euros. */
 function allowedIn(account: Account, asset: Asset): boolean {
@@ -83,11 +84,16 @@ export function validateTransaction(
   }
   if (!needsAsset && !isArbitrage && tx.quantity != null) errors.push({ field: "quantity", message: "Pas de quantité pour ce type d'opération." });
 
-  const isIncome = tx.type === "dividende" || tx.type === "interets";
+  const isIncome = isIncomeType(tx.type);
+  const withheld = incomeWithheld(tx);
   if (!isIncome && (tx.gross != null || tx.withheldIncomeTax != null || tx.withheldSocial != null || tx.withheldForeign != null)) {
     errors.push({ field: "gross", message: "Le brut et les retenues ne concernent que les dividendes et les intérêts." });
-  }
-  if (isIncome && tx.gross != null && tx.gross < tx.amount - 0.01) {
+  } else if (isIncome && withheld > 0) {
+    // Retenues : le revenu s'enregistre au brut, et une ligne « Impôts » reliée débite les retenues.
+    if (tx.gross == null) errors.push({ field: "gross", message: "Indiquez le revenu brut : les retenues portent sur lui." });
+    else if (withheld > tx.gross + 0.005) errors.push({ field: "gross", message: "Les retenues dépassent le revenu brut." });
+    else if (Math.abs(tx.gross - tx.amount) >= 0.005) errors.push({ field: "amount", message: "Un revenu soumis à retenue s'enregistre au brut ; les retenues forment une ligne « Impôts » à part." });
+  } else if (isIncome && tx.gross != null && tx.gross < tx.amount - 0.01) {
     errors.push({ field: "gross", message: "Le brut ne peut pas être inférieur au montant reçu." });
   }
 

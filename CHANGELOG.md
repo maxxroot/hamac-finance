@@ -6,6 +6,15 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Modifié
+
+- Impôts retenus à la source : un coupon, un dividende ou des intérêts de crowdlending s'enregistrent désormais tous de la même façon, au brut, avec une ligne « Impôts » reliée qui débite les retenues. Hamac crée cette ligne et la tient à jour : modifier ou supprimer le revenu la modifie ou la supprime, et elle ne se modifie pas seule. Une ligne « Impôts » déjà saisie à la main pour ces retenues est reprise, pas doublée. La règle vaut pour la saisie, les assistants (MCP) et l'import Bricks.
+- Mise à jour des données au démarrage : les revenus saisis au net avec leur détail fiscal passent au brut avec leur ligne « Impôts », et les paires intérêts et impôts déjà saisies pour le crowdlending sont reliées. Les soldes ne changent pas. Une sauvegarde plus ancienne est convertie de la même façon à la restauration.
+- Saisie d'un dividende ou d'intérêts sur un compte-titres ou une plateforme : un « Montant brut », les retenues, et le net crédité affiché. « Calculer les retenues » applique les taux de l'établissement, et « Seulement le net crédité ? » retrouve le brut.
+- Journal : la colonne « Frais ou retenues » redevient « Frais », les retenues ayant leur ligne « Impôts ». Le survol du montant d'un revenu détaille le brut et les retenues. L'export CSV perd la colonne « Retenues ».
+- Import Bricks : les intérêts de chaque mois sont importés au brut avec leurs prélèvements à la source, au lieu d'un net. Réimporter le fichier met à jour les mois déjà importés.
+- Import de relevés : un revenu soumis à retenue est aussi reconnu à son net crédité, pour ne pas créer de doublon avec un relevé bancaire.
+
 ## [0.5.1] - 2026-12-01
 
 Correctifs de sécurité issus de l'[audit du 1er décembre 2026](docs/audits/2026-12-01-securite.md) : un utilisateur de l'instance ne peut plus la figer ni gêner l'actualisation des cours des autres. Aucune faille ne permettait de lire les données d'un autre compte.

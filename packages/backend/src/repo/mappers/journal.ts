@@ -25,6 +25,7 @@ export function mapTx(r: typeof t.transactions.$inferSelect): Transaction {
     withheldSocial: fromCentsOrNull(r.withheldSocialCents),
     withheldForeign: fromCentsOrNull(r.withheldForeignCents),
     fxRate: r.fxRate,
+    taxForId: r.taxForId,
   };
 }
 

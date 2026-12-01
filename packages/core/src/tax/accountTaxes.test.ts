@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { accountTaxDetails, declarationSettled, nextDeclarationYear } from "./accountTaxes";
-import { crowdInterestEntries } from "../investments";
-import { crowdWithholding, defaultParams, institutionWithholds, type Account, type Asset, type Institution, type Transaction } from "../model";
+import { crowdInterestEntry } from "../investments";
+import { crowdWithholding, withholdingTaxLine, defaultParams, institutionWithholds, type Account, type Asset, type Institution, type Transaction } from "../model";
 import { computePortfolio, type EngineData } from "../portfolio";
 import { socialRateFor } from "./fiscalRules";
 import { yearlyTaxes } from "./taxes";
@@ -19,6 +19,8 @@ let n = 0;
 const tx = (date: string, type: Transaction["type"], accountId: string, amount: number, extra: Partial<Transaction> = {}): Transaction => ({
   id: `t${n++}`, date, type, accountId, assetId: null, counterAccountId: null, amount, quantity: null, fee: null, comment: "", ...extra,
 });
+/** Un revenu soumis à retenue et sa ligne « Impôts » reliée, comme le serveur les enregistre. */
+const withLinkedTax = (income: Transaction): Transaction[] => [income, tx(income.date, "impots", income.accountId, withholdingTaxLine(income)!.amount, { taxForId: income.id })];
 const etab = (id: string, crowdlending: { taxWithheld: boolean; taxRate: number | null }) => ({ id, name: id, kind: "crowdlending", website: "", score: null, comment: "", offers: { crowdlending } }) as Institution;
 
 function data(over: Partial<EngineData>): EngineData {
@@ -72,7 +74,8 @@ describe("impôts compte par compte", () => {
   });
 
   it("crowdlending : impôts retenus par la plateforme payés, ceux d'une plateforme qui ne prélève pas restent à payer", () => {
-    const lines = crowdInterestEntries({ accountId: "preleve", month: "2026-03", monthLabel: "mars 2026", gross: 100, withheld: crowdWithholding(100, { incomeTax: 0.128, social: 0.186 }), today: "2026-06-01" });
+    const entry = crowdInterestEntry({ accountId: "preleve", month: "2026-03", monthLabel: "mars 2026", gross: 100, withheld: crowdWithholding(100, { incomeTax: 0.128, social: 0.186 }), today: "2026-06-01" });
+    const lines = [entry, { ...withholdingTaxLine(entry)!, gross: null, withheldIncomeTax: null, withheldSocial: null }];
     const d = data({
       accounts: [acc("preleve", "crowdlending", { institutionId: "e" }), acc("adeclarer", "crowdlending")],
       institutions: [etab("e", { taxWithheld: true, taxRate: 0.314 })],
@@ -117,11 +120,23 @@ describe("impôts compte par compte", () => {
   it("compte-titres : acompte et prélèvements retenus à la source, régularisation à la déclaration", () => {
     const d = data({
       accounts: [acc("cto", "cto")],
-      transactions: [tx("2026-01-02", "versement", "cto", 1000), tx("2026-04-01", "dividende", "cto", 68.6, { gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 })],
+      transactions: [tx("2026-01-02", "versement", "cto", 1000), ...withLinkedTax(tx("2026-04-01", "dividende", "cto", 100, { gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 }))],
     });
     const cto = details(d, "2026-06-01").rows[0]!;
     // Impôt définitif 12,8 € = acompte : rien à régulariser.
     expect(cto.years[0]).toMatchObject({ income: 100, atSource: 31.4, atDeclaration: 0, total: 31.4 });
+  });
+
+  it("ligne « Impôts » reliée : jamais comptée en plus des retenues notées sur son revenu, même chez un établissement non coché", () => {
+    const d = data({
+      accounts: [acc("cto", "cto", { institutionId: "etranger" })],
+      institutions: [courtier("etranger", false)],
+      transactions: [tx("2026-01-02", "versement", "cto", 1000), ...withLinkedTax(tx("2026-04-01", "dividende", "cto", 100, { gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 })), tx("2026-05-01", "impots", "cto", 5)],
+    });
+    const { rows, years } = details(d, "2026-06-01");
+    // 31,40 € retenus sur le dividende, plus 5 € d'impôts saisis à part : 36,40 €, pas 67,80 €.
+    expect(rows[0]!.years[0]!.atSource).toBe(36.4);
+    expect(years.find((y) => y.year === 2026)?.couponsNet).toBe(68.6);
   });
 
   it("assurance-vie : prélèvements sociaux du fonds euros retrouvés à partir des intérêts nets, et échéance des 8 ans", () => {

@@ -9,3 +9,4 @@ export * from "./mappers/loans";
 export * from "./mappers/other-assets";
 export * from "./mappers/planning";
 export * from "./loadWorkspace";
+export * from "./taxLines";

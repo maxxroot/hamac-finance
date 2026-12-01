@@ -1,4 +1,4 @@
-import { bigint, doublePrecision, index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, doublePrecision, index, pgTable, text, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { accounts } from "./accounts";
 import { assets } from "./assets";
 import { timestamps } from "./_columns";
@@ -27,13 +27,15 @@ export const transactions = pgTable(
     accruedCents: bigint("accrued_cents", { mode: "number" }),
     comment: text("comment").notNull().default(""),
     externalId: text("external_id"),
-    /** Dividendes et intérêts : brut et retenues, facultatifs ; `amount_cents` reste le net crédité. */
+    /** Dividendes et intérêts : brut et retenues, facultatifs ; avec des retenues, `amount_cents` vaut le brut. */
     grossCents: bigint("gross_cents", { mode: "number" }),
     withheldIncomeTaxCents: bigint("withheld_income_tax_cents", { mode: "number" }),
     withheldSocialCents: bigint("withheld_social_cents", { mode: "number" }),
     withheldForeignCents: bigint("withheld_foreign_cents", { mode: "number" }),
     /** Titre en devise : taux de change appliqué (unités de la devise pour 1 €) ; null = taux BCE du jour. */
     fxRate: doublePrecision("fx_rate"),
+    /** Ligne « Impôts » : revenu dont elle débite les retenues ; supprimée avec lui. Tenue à jour par le serveur (repo/taxLines.ts). */
+    taxForId: text("tax_for_id").references((): AnyPgColumn => transactions.id, { onDelete: "cascade" }),
     ...timestamps,
   },
   (t) => [
@@ -41,6 +43,7 @@ export const transactions = pgTable(
     index("tx_account_idx").on(t.accountId),
     index("tx_asset_idx").on(t.assetId),
     index("tx_counter_idx").on(t.counterAccountId),
+    index("tx_tax_for_idx").on(t.taxForId),
     uniqueIndex("tx_external_uq").on(t.accountId, t.externalId),
   ],
 );

@@ -36,7 +36,21 @@ export type CrowdProjectInput = z.input<typeof CrowdProjectInput>;
 export const CrowdImportInput = z.object({
   accountId: id,
   transactions: z
-    .array(z.object({ action: z.enum(["nouveau", "modifie", "retire"]), id: id.nullable(), externalId: text(200).min(1), date: isoDate, type: z.enum(TX_TYPES), amount: money, comment: text(500) }))
+    .array(
+      z.object({
+        action: z.enum(["nouveau", "modifie", "retire"]),
+        id: id.nullable(),
+        externalId: text(200).min(1),
+        date: isoDate,
+        type: z.enum(TX_TYPES),
+        amount: money,
+        comment: text(500),
+        /** Intérêts : brut et retenues ; le serveur en tire la ligne « Impôts » reliée. */
+        gross: money.nullable().default(null),
+        withheldIncomeTax: money.nullable().default(null),
+        withheldSocial: money.nullable().default(null),
+      }),
+    )
     .max(20_000),
   projects: z
     .array(z.object({ action: z.enum(["nouveau", "modifie"]), id: id.nullable(), externalId: text(300).min(1), name: text(160).min(1), amount: money.positive(), startDate: isoDate, repaidCapital: money.min(0), status: z.enum(CROWD_STATUSES), statusDate: isoDate.nullable(), comment: text(500) }))

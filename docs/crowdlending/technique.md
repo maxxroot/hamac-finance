@@ -10,11 +10,11 @@ Route `/crowdlending`, module `crowdlending`. Aucune différence entre les forma
 |---|---|---|
 | UI | `packages/ui/src/features/investments/pages/Crowdlending.tsx` | La page : comptage, chiffres, tableau des plateformes (TRI), tableau des projets. |
 | UI | `packages/ui/src/features/investments/dialogs/CrowdProjectDialog.tsx` | Création et modification d'un projet (statut, date de statut, prolongation, montant espéré, allocation). « Capital déjà remboursé » accepte un calcul « =… » (`MoneyInput`, voir `packages/ui/src/shared/lib/expression.ts`). |
-| UI | `packages/ui/src/features/investments/dialogs/DeclareInterestDialog.tsx` | Intérêts bruts du mois pour une plateforme, impôts retenus calculés, une ou deux lignes au journal. |
+| UI | `packages/ui/src/features/investments/dialogs/DeclareInterestDialog.tsx` | Intérêts bruts du mois pour une plateforme, impôts retenus calculés ; envoie les intérêts, le serveur ajoute la ligne « Impôts » reliée. |
 | UI | `packages/ui/src/features/investments/dialogs/BricksImportDialog.tsx` | Lecture du fichier, aperçu du plan, cases à cocher, application. |
 | UI | `packages/ui/src/features/investments/lib/xlsx.ts` | Lecteur .xlsx minimal (zip + XML) sans dépendance, tailles plafonnées. |
-| Core | `packages/core/src/investments/crowdlending.ts` | `CrowdProject`, `crowdProjectState`, `crowdSummary`, `crowdCountsLabel`, `crowdEndDate`, `crowdExtensionError`, `crowdInterestEntries`. |
-| Core | `packages/core/src/imports/bricksImport.ts` | `parseBricksSheet`, `planBricksImport`. |
+| Core | `packages/core/src/investments/crowdlending.ts` | `CrowdProject`, `crowdProjectState`, `crowdSummary`, `crowdCountsLabel`, `crowdEndDate`, `crowdExtensionError`, `crowdInterestEntry`. |
+| Core | `packages/core/src/imports/bricksImport.ts` | `parseBricksSheet`, `planBricksImport` (taux de la plateforme par année en paramètre, pour répartir les prélèvements). |
 | Core | `packages/core/src/imports/csv.ts` | `parseDate` (dates françaises du fichier). |
 | UI | `packages/ui/src/features/investments/components/DispenseStatus.tsx` | Ligne « Acompte de 12,8 % sur les intérêts en … » : dispensé ou retenu par plateforme pour l'année en cours, rappel pour l'année suivante. |
 | Core | `packages/core/src/model/institutions.ts` | `crowdTaxOf` (retenue et taux de la plateforme pour une année), `crowdWithholding` (partage acompte / prélèvements sociaux). |
@@ -65,7 +65,7 @@ Champs du `Workspace` : `crowdProjects`, `accounts`, `transactions`, `institutio
 
 **Retenue** (`crowdWithholding(gross, { incomeTax, social }, total = gross × (incomeTax + social))`) : `incomeTax = total × incomeTax / (incomeTax + social)`, `social = total − incomeTax`. Un total saisi à la main est réparti dans les mêmes proportions.
 
-**Lignes du journal** (`crowdInterestEntries`). Date = dernier jour du mois, ou aujourd'hui si ce jour est futur. Sans retenue : une ligne `interets`, `amount = gross`, `gross` null. Avec retenue : `interets` avec `amount = gross`, `gross`, retenues ; puis `impots` du total retenu. C'est l'exception documentée dans `docs/architecture/modele-de-donnees.md` (Conventions).
+**Ligne du journal** (`crowdInterestEntry`). Date = dernier jour du mois, ou aujourd'hui si ce jour est futur. Toujours `interets` avec `amount` = le brut. Sans retenue : `gross` null. Avec retenue : `gross` et les retenues ; le serveur ajoute la ligne `impots` reliée du total retenu (`syncTaxLine`), règle commune à tous les revenus ([décision 0011](../decisions/0011-retenues-revenu-brut-et-ligne-impots.md)).
 
 **Import Bricks** (`parseBricksSheet`, `planBricksImport`). Colonnes exigées : `id`, `date`, `type`, `statut`, `propriété`, `type de contrat`, `montant (€)`. Seules les lignes `statut = "Validée"` comptent.
 
@@ -73,12 +73,12 @@ Champs du `Workspace` : `crowdProjects`, `accounts`, `transactions`, `institutio
 |---|---|
 | `Crédit par carte` | `versement`, `externalId = bricks:<id>` |
 | `Prime de parrainage en tant que parrain`, `Solde boosté` | `correction` (montant signé) |
-| `Revenus reversés`, `Prélèvement à la source` | une ligne `interets` par mois, montant net (somme), datée de la dernière ligne du mois, `externalId = bricks:interets:<AAAA-MM>` ; ignorée si le net est ≤ 0 |
+| `Revenus reversés`, `Prélèvement à la source` | une ligne `interets` par mois au brut (somme des revenus reversés), datée de la dernière ligne du mois, `externalId = bricks:interets:<AAAA-MM>` ; ignorée si le brut est ≤ 0. Les prélèvements du mois deviennent `gross` et les retenues, répartis entre acompte et prélèvements sociaux aux taux de la plateforme pour l'année (`crowdWithholding`) ; le serveur en tire la ligne `impots` reliée |
 | `Achat de bricks` | projet par `propriété` : montants additionnés, date la plus ancienne, `externalId = bricks:<propriété>`, commentaire « Prêt » ou « Obligation » d'après le type de contrat |
 | `Remboursement de capital` | capital rendu du projet ; rendu en totalité → `rembourse` à la date du dernier remboursement |
 | autre | listé dans `unknownTypes`, non importé |
 
-Rapprochement : même `externalId` → inchangé ou `modifie` ; sinon, pour les intérêts, une saisie manuelle du même mois donne un `conflit` (non coché par défaut, devient `nouveau` si on l'accepte) ; pour les autres types, une saisie manuelle de même type, date et montant compte comme déjà à jour. Une ligne `bricks:` absente du fichier devient `retire`. Un projet existant est retrouvé par `externalId`, sinon par nom ; un statut posé à la main (retard, défaut) n'est remplacé que par un remboursement complet. `withheldRate = Σ prélèvements / Σ revenus` sert aux avertissements de la fenêtre.
+Rapprochement : même `externalId` → inchangé (date, type, montant, brut et retenues égaux) ou `modifie` ; sinon, pour les intérêts, une saisie manuelle du même mois donne un `conflit` (non coché par défaut, devient `nouveau` si on l'accepte) ; pour les autres types, une saisie manuelle de même type, date et montant compte comme déjà à jour. Une ligne `bricks:` absente du fichier devient `retire`. Un projet existant est retrouvé par `externalId`, sinon par nom ; un statut posé à la main (retard, défaut) n'est remplacé que par un remboursement complet. `withheldRate = Σ prélèvements / Σ revenus` sert aux avertissements de la fenêtre.
 
 Source fiscale : aucune n'est citée dans ces fichiers ; les taux viennent de `params.tax` et des fiches d'établissement. Les cases de déclaration (2TT pour les intérêts de prêts participatifs et minibons, 2TR pour les obligations et titres de créance) sont dans `packages/core/src/tax/fiscalRules.ts`, vérifiées le 2026-11-09. Le choix se règle par plateforme : `InstitutionTax.crowdInstrument` (`"prets"` par défaut, ou `"obligations"`), champ « Ce que vous souscrivez » de la fiche d'établissement ; l'IFU de la plateforme fait foi (Bricks remplit la case 2TR).
 
@@ -95,7 +95,8 @@ Source fiscale : aucune n'est citée dans ces fichiers ; les taux viennent de `p
 ## Limites connues
 
 - `crowdProjects.applyImport` écrit en SQL brut, sans passer par `validateTransaction`.
-- L'import crée des intérêts nets sans `gross` ni retenues, et pas de ligne `impots` : c'est différent de la déclaration manuelle (brut + ligne `impots`). D'après `docs/architecture/modele-de-donnees.md` (« Brut d'un revenu : celui saisi, sinon les taux de retenue »), le récapitulatif fiscal reconstitue alors le brut d'après les taux de l'établissement (non vérifié en détail ici), d'où l'avertissement de la fenêtre si la case « prélève les impôts » n'est pas cochée.
+- Des intérêts importés avant la version 0.6 sont au net, sans retenue notée : réimporter le fichier les passe au brut avec leurs retenues (`modifie`).
+- Le fichier ne donne que le total prélevé par mois : sa répartition entre acompte et prélèvements sociaux suit les taux de la fiche de la plateforme.
 - Une saisie manuelle reconnue comme déjà à jour n'est pas rattachée à son `externalId` : elle sera de nouveau rapprochée par type, date et montant au prochain import.
 - Pour `coupons` (intérêts mensuels), le capital rendu n'est jamais calculé : seul `repaidCapital` ou le statut `rembourse` le change.
 - `atRisk` additionne `outstanding` des projets en défaut, pas leur `value` : le chiffre reste le capital dû, montant espéré non déduit.

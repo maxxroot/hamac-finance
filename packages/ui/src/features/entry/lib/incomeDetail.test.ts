@@ -1,36 +1,29 @@
 import { describe, expect, it } from "vitest";
 import type { Asset, Transaction } from "@hamac/core";
-import { couponHint, fillDirection, fillIncome, fromGross, incomeWarning } from "./incomeDetail";
+import { couponHint, grossToStore, incomeWarning, netCredited, withholdingFromGross, withholdingFromNet } from "./incomeDetail";
 
 // Montants fictifs. Taux du prélèvement forfaitaire : 12,8 % d'acompte et 18,6 % de prélèvements sociaux.
 const PFU = { incomeTax: 0.128, social: 0.186 };
-const empty = { amount: null, gross: null, withheldIncomeTax: null, withheldSocial: null, withheldForeign: null };
-const nbsp = (s: string | null) => s?.replace(/ | /g, " ");
+const nbsp = (s: string | null) => s?.replace(/[\u00a0\u202f]/g, " ");
 
-describe("détail fiscal d'un revenu à la saisie", () => {
-  it("le brut annoncé donne les retenues et le net crédité", () => {
-    expect(fromGross(100, PFU)).toEqual({ gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6, withheldForeign: 0, amount: 68.6 });
+describe("revenu saisi au brut avec ses retenues", () => {
+  it("le brut donne les retenues ; le net seul redonne le brut", () => {
+    expect(withholdingFromGross(100, PFU)).toEqual({ amount: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6, withheldForeign: 0 });
+    expect(withholdingFromNet(68.6, PFU)).toEqual({ amount: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6, withheldForeign: 0 });
   });
 
-  it("calcule depuis le brut s'il est saisi, sinon depuis le net", () => {
-    expect(fillDirection(empty)).toBeNull();
-    expect(fillDirection({ ...empty, amount: 68.6 })).toBe("net");
-    expect(fillDirection({ ...empty, amount: 100, gross: 100 })).toBe("brut");
-    expect(fillIncome({ ...empty, amount: 100, gross: 100 }, PFU)).toMatchObject({ amount: 68.6 });
-    expect(fillIncome({ ...empty, amount: 68.6 }, PFU)).toMatchObject({ amount: 68.6, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 });
+  it("net crédité affiché, brut enregistré dès qu'il y a des retenues", () => {
+    const d = { amount: 9.97, withheldIncomeTax: 1.28, withheldSocial: 1.86, withheldForeign: null };
+    expect(netCredited(d)).toBe(6.83);
+    expect(grossToStore(d)).toBe(9.97);
+    const none = { ...d, withheldIncomeTax: 0, withheldSocial: 0 };
+    expect(netCredited(none)).toBeNull();
+    expect(grossToStore(none)).toBeNull();
   });
 
-  it("montant égal au brut malgré des retenues : signalé, avec le net à saisir", () => {
-    const w = nbsp(incomeWarning({ amount: 100, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6, withheldForeign: 0 }));
-    expect(w).toContain("égal au brut");
-    expect(w).toContain("68,60 €");
-    expect(w).toContain("opération Impôts");
-  });
-
-  it("écart entre brut, retenues et montant : signalé ; cohérent : rien", () => {
-    expect(nbsp(incomeWarning({ amount: 70, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6, withheldForeign: 0 }))).toContain("-1,40 €");
-    expect(incomeWarning({ amount: 68.6, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6, withheldForeign: 0 })).toBeNull();
-    expect(incomeWarning({ ...empty, amount: 50 })).toBeNull();
+  it("retenues supérieures au brut : signalé", () => {
+    expect(nbsp(incomeWarning({ amount: 10, withheldIncomeTax: 8, withheldSocial: 4, withheldForeign: 0 }))).toContain("12,00 €");
+    expect(incomeWarning({ amount: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6, withheldForeign: 0 })).toBeNull();
   });
 });
 

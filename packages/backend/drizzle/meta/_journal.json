@@ -253,6 +253,13 @@
       "when": 1795511611079,
       "tag": "0035_devises",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796156638071,
+      "tag": "0036_retenues_impots",
+      "breakpoints": true
     }
   ]
 }

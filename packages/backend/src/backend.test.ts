@@ -201,12 +201,14 @@ describe("sauvegarde et import", () => {
     expect(res.errors.map((e) => e.index)).toEqual([1]);
   });
 
-  it("import groupé : le brut et les retenues d'un revenu sont conservés", async () => {
+  it("import groupé : le brut et les retenues d'un revenu sont conservés, et sa ligne « Impôts » reliée créée", async () => {
     const b = await memory();
     const c = await call<{ id: string }>(b, "accounts.upsert", { kind: "crowdlending", name: "Plateforme" });
     await call(b, "transactions.bulkCreate", { items: [{ date: "2026-03-31", type: "interets", accountId: c.id, amount: 100, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 }] });
     const ws = await call<{ transactions: Array<Record<string, unknown>> }>(b, "workspace.load");
-    expect(ws.transactions[0]).toMatchObject({ amount: 100, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6, withheldForeign: null });
+    const income = ws.transactions.find((t) => t.type === "interets");
+    expect(income).toMatchObject({ amount: 100, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6, withheldForeign: null });
+    expect(ws.transactions.find((t) => t.type === "impots")).toMatchObject({ amount: 31.4, taxForId: income?.id });
   });
 
   it("archiver un compte arrête ses versements programmés sans effacer le passé", async () => {
@@ -371,9 +373,10 @@ describe("établissements", () => {
     const defaut = await call<{ tax: { report: boolean } }>(b, "institutions.upsert", { name: "Autre", kind: "banque" });
     expect(defaut.tax.report).toBe(false);
     const cto = await call<{ id: string }>(b, "accounts.upsert", { kind: "cto", name: "CTO", institutionId: inst.id });
-    await call(b, "transactions.upsert", { date: "2025-06-02", type: "dividende", accountId: cto.id, amount: 87.2, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 0, withheldForeign: 0 });
-    const ws = await call<{ transactions: Array<{ gross: number; withheldIncomeTax: number; withheldSocial: number }> }>(b, "workspace.load");
-    expect(ws.transactions[0]).toMatchObject({ gross: 100, withheldIncomeTax: 12.8, withheldSocial: 0 });
+    await call(b, "transactions.upsert", { date: "2025-06-02", type: "dividende", accountId: cto.id, amount: 100, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 0, withheldForeign: 0 });
+    const ws = await call<{ transactions: Array<{ type: string; amount: number; gross: number; withheldIncomeTax: number; withheldSocial: number }> }>(b, "workspace.load");
+    expect(ws.transactions.find((t) => t.type === "dividende")).toMatchObject({ gross: 100, withheldIncomeTax: 12.8, withheldSocial: 0 });
+    expect(ws.transactions.find((t) => t.type === "impots")?.amount).toBe(12.8);
   });
 
   it("garde les montants du document fiscal, les remplace, et les inclut dans la sauvegarde", async () => {

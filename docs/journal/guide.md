@@ -43,7 +43,7 @@ Une ligne par opération, de la plus récente à la plus ancienne. Un clic sur u
 | Titre | Le titre concerné. Pour un arbitrage : « support cédé → support reçu ». Pour un transfert vers un contrat : « → fonds euros d'arrivée ». |
 | Montant | Positif et en vert pour l'argent qui entre, négatif et en rouge pour celui qui sort. Un achat et un transfert sont négatifs, sans couleur. Un arbitrage n'a pas de signe : l'argent reste dans le compte. |
 | Quantité | Parts, unités de crypto, ou nominal d'une obligation. |
-| Frais ou retenues | Les frais compris dans un achat, une vente ou un arbitrage. Pour un dividende ou des intérêts dont le détail fiscal est noté : le total des impôts retenus par l'établissement ; le survol donne le brut et chaque retenue. |
+| Frais | Les frais compris dans un achat, une vente ou un arbitrage. Les impôts retenus sur un revenu ont leur propre ligne « Impôts » (voir plus bas) ; le survol du montant d'un revenu donne le brut et chaque retenue. |
 | Commentaire | Votre note, ou le libellé du relevé importé. |
 
 Au survol d'une ligne apparaissent ses actions :
@@ -134,23 +134,23 @@ Dans un contrat d'assurance-vie ou de PER assurantiel, un champ **Support** appa
 
 Pour le coupon d'une obligation détenue dans le contrat, laissez le support par défaut et choisissez l'obligation dans « Titre concerné ».
 
-### Noter le détail fiscal d'un dividende ou d'intérêts
+### Dividendes et intérêts soumis à retenue
 
-Sur un compte-titres ou une plateforme de crowdlending, un bloc **« Détail fiscal (facultatif) »** apparaît pour un dividende ou des intérêts : revenu brut, acompte d'impôt, prélèvements sociaux et retenue à l'étranger, tels que sur le relevé. Le **montant crédité**, au-dessus, est ce qui arrive vraiment sur le compte : le net, quand l'établissement retient les impôts sur le versement.
+Quand l'établissement retient des impôts sur un revenu, Hamac l'enregistre comme le fait le relevé d'une plateforme : le revenu **au brut**, puis une ligne **« Impôts »** qui débite les retenues. C'est la même règle pour un coupon d'obligation, un dividende ou les intérêts d'une plateforme de crowdlending. Le compte reçoit bien le net : brut moins impôts.
 
-Le plus simple est de partir du brut, celui que l'avis annonce :
+Sur un compte-titres ou une plateforme de crowdlending, un bloc **« Retenues à la source (facultatif) »** apparaît pour un dividende ou des intérêts : acompte d'impôt, prélèvements sociaux et retenue à l'étranger, tels que sur le relevé. Le montant, au-dessus, s'appelle alors **« Montant brut »**.
 
-1. tapez le **revenu brut** ;
-2. cliquez sur **« Calculer retenues et net »** : l'acompte et les prélèvements sociaux se calculent aux taux de l'établissement (ou de Paramètres › Plan), et le net va dans le montant crédité.
+1. Tapez le **montant brut**, celui que l'avis annonce.
+2. Cliquez sur **« Calculer les retenues »** : l'acompte et les prélèvements sociaux se calculent aux taux de l'établissement (ou de Paramètres › Plan). Corrigez-les si l'avis donne d'autres montants.
+3. Hamac affiche le **net crédité sur le compte**, pour comparer avec votre relevé.
 
-Si vous ne connaissez que le net reçu, laissez le brut vide, tapez le montant crédité et cliquez sur **« Calculer le brut d'après le net »**.
+Si vous ne connaissez que le net reçu, tapez-le dans **« Seulement le net crédité ? »** puis cliquez sur **« Retrouver le brut »** : le brut et les retenues se remplissent.
 
-**Le coupon d'une obligation.** Choisissez l'obligation dans « Titre concerné » : Hamac indique le coupon prévu par son calendrier, pour le nominal que vous déteniez la veille (« Coupon prévu le 30/11/2026 : 10,00 USD soit 8,00 € brut »). **« Reprendre ce coupon »** remplit le brut, les retenues et le net crédité d'un coup. Comparez avec votre relevé : le taux de change ou les arrondis de l'établissement peuvent faire varier un centime.
+**Le coupon d'une obligation.** Choisissez l'obligation dans « Titre concerné » : Hamac indique le coupon prévu par son calendrier, pour le nominal que vous déteniez la veille (« Coupon prévu le 30/11/2026 : 10,00 USD soit 8,00 € brut »). **« Reprendre ce coupon »** remplit le brut et les retenues d'un coup. Comparez avec votre relevé : le taux de change ou les arrondis de l'établissement peuvent faire varier un centime.
 
-Deux messages vous alertent :
+**La ligne « Impôts ».** Hamac la crée à l'enregistrement, à la même date et sur le même compte, et la tient à jour : modifier le revenu la modifie, supprimer le revenu la supprime, retirer les retenues la retire. Elle ne se modifie pas seule : son crayon ouvre le revenu, et elle n'a pas de bouton de suppression. Si vous aviez déjà saisi cette ligne « Impôts » à la main (même jour, même compte, même montant), Hamac la reprend au lieu d'en créer une seconde.
 
-- **le montant crédité est égal au brut** alors que des retenues sont notées : soit vous avez tapé le brut comme montant (saisissez alors le net indiqué), soit l'établissement a débité les impôts à part, et il faut aussi saisir cette opération « Impôts » ;
-- **le brut moins les retenues ne tombe pas sur le montant crédité** : l'écart est indiqué.
+Un message vous alerte si les retenues dépassent le montant brut.
 
 ### Corriger un écart avec la valeur réelle
 
@@ -203,7 +203,7 @@ Hamac retient, pour un même format de fichier CSV (mêmes en-têtes) ou un mêm
 
 **Plusieurs opérations le même jour.** Hamac les traite dans un ordre fixe : apports et versements d'abord, puis transferts, revenus, corrections, ventes, arbitrages, achats, et enfin retraits, frais et impôts. Un versement et un achat du même jour ne créent donc pas d'espèces négatives.
 
-**Doublons à l'import.** Deux opérations sont jugées identiques quand elles ont la même date, le même type, le même montant au centime et le même titre, sur le même compte. Chaque opération déjà au journal n'excuse qu'une ligne du relevé : deux lignes identiques d'un relevé restent deux opérations. Un transfert est reconnu s'il a le même montant et une date proche de trois jours au plus.
+**Doublons à l'import.** Deux opérations sont jugées identiques quand elles ont la même date, le même type, le même montant au centime et le même titre, sur le même compte. Un revenu soumis à retenue est reconnu à son brut comme à son net crédité, puisqu'un relevé bancaire ne montre souvent que le net. Chaque opération déjà au journal n'excuse qu'une ligne du relevé : deux lignes identiques d'un relevé restent deux opérations. Un transfert est reconnu s'il a le même montant et une date proche de trois jours au plus.
 
 **Type deviné.** Hamac lit le libellé (« achat », « dividende », « coupon », « frais », « prélèvements sociaux »…) et le signe du montant. Quand le relevé contient des débits, le sens de l'argent l'emporte sur le libellé : un « remboursement de frais » crédité devient une correction.
 
@@ -215,5 +215,5 @@ Hamac retient, pour un même format de fichier CSV (mêmes en-têtes) ou un mêm
 - L'aperçu montre les 300 premières lignes. Les lignes suivantes sont importées selon leur état par défaut, sans pouvoir les décocher.
 - Le détail fiscal ne s'affiche que sur un compte-titres ou une plateforme de crowdlending.
 - Pour un achat d'unités de compte dans une assurance-vie ou un PER, les frais proposés sont les frais par défaut des paramètres, pas ceux de l'établissement.
-- L'export CSV ne contient pas le support reçu ni les quantités d'un arbitrage, ni le détail fiscal. Les lignes n'y suivent pas forcément le tri affiché.
+- L'export CSV ne contient pas le support reçu ni les quantités d'un arbitrage, ni le détail des retenues (seulement le brut ; les retenues y sont la ligne « Impôts »). Les lignes n'y suivent pas forcément le tri affiché.
 - La recherche ne regarde pas le support reçu d'un arbitrage ni le fonds d'arrivée d'un transfert.

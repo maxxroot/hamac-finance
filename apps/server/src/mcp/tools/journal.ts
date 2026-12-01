@@ -48,6 +48,8 @@ export function registerJournalTools(tool: ToolRegistrar, call: Call, canWrite: 
           ...(t.fxRate != null ? { fxRate: t.fxRate } : {}),
           // Revenu dont le détail fiscal est saisi : brut et retenues, tels qu'enregistrés.
           ...(t.gross != null ? { gross: t.gross, withheldIncomeTax: t.withheldIncomeTax ?? 0, withheldSocial: t.withheldSocial ?? 0, withheldForeign: t.withheldForeign ?? 0 } : {}),
+          // Ligne « Impôts » qui débite les retenues d'un revenu : elle suit ce revenu.
+          ...(t.taxForId ? { taxForId: t.taxForId } : {}),
           comment: t.comment,
         })),
       };
@@ -60,7 +62,7 @@ export function registerJournalTools(tool: ToolRegistrar, call: Call, canWrite: 
     "save_transaction",
     {
       title: "Saisir ou corriger une opération",
-      description: `Sans id : ajoute UNE opération au journal (date, type, accountId, amount requis). Avec id : corrige seulement les champs donnés. Montant toujours positif, le type donne le sens (seule une correction peut être négative). Achat ou vente : assetId et quantity (nominal dans la devise du titre pour une obligation) ; transfert : counterAccountId ; intérêts ou dividendes : montant reçu net, avec au besoin le brut et les retenues. Hamac valide l'opération avec les règles de l'application. Pour plusieurs opérations lues dans un document, utilisez prepare_import. ${AFTER_CONSENT}`,
+      description: `Sans id : ajoute UNE opération au journal (date, type, accountId, amount requis). Avec id : corrige seulement les champs donnés. Montant toujours positif, le type donne le sens (seule une correction peut être négative). Achat ou vente : assetId et quantity (nominal dans la devise du titre pour une obligation) ; transfert : counterAccountId ; intérêts ou dividendes : avec des retenues à la source, amount est le brut (égal à gross) et Hamac crée lui-même la ligne « Impôts » reliée qui débite les retenues ; ne la saisissez pas. Une ligne « Impôts » reliée (taxForId) ne se corrige pas : corrigez son revenu. Hamac valide l'opération avec les règles de l'application. Pour plusieurs opérations lues dans un document, utilisez prepare_import. ${AFTER_CONSENT}`,
       inputSchema: {
         id: z.string().optional().describe("Identifiant de list_transactions, pour une correction."),
         date: isoDate.optional(),

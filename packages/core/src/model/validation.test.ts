@@ -38,9 +38,17 @@ describe("validateTransaction", () => {
     expect(errs).toContain("quantity");
   });
   it("brut et retenues : seulement sur un revenu, et jamais un brut sous le net reçu", () => {
-    expect(validateTransaction({ ...base, type: "dividende", gross: 145.77, withheldIncomeTax: 18.66, withheldSocial: 27.11 }, accounts, assets)).toEqual([]);
+    expect(validateTransaction({ ...base, type: "dividende", amount: 145.77, gross: 145.77, withheldIncomeTax: 18.66, withheldSocial: 27.11 }, accounts, assets)).toEqual([]);
     expect(validateTransaction({ ...base, type: "dividende", gross: 90 }, accounts, assets)[0].field).toBe("gross");
     expect(validateTransaction({ ...base, type: "versement", gross: 120 }, accounts, assets)[0].field).toBe("gross");
+  });
+  it("revenu soumis à retenue : enregistré au brut, retenues jamais au-delà du brut", () => {
+    // Saisi au net (100 € crédités sur 145,77 € bruts) : refusé, la ligne « Impôts » reliée débite les retenues.
+    expect(validateTransaction({ ...base, type: "dividende", amount: 100, gross: 145.77, withheldIncomeTax: 18.66, withheldSocial: 27.11 }, accounts, assets)[0].field).toBe("amount");
+    expect(validateTransaction({ ...base, type: "interets", amount: 100, withheldSocial: 18.6 }, accounts, assets)[0].field).toBe("gross");
+    expect(validateTransaction({ ...base, type: "interets", amount: 10, gross: 10, withheldIncomeTax: 8, withheldSocial: 4 }, accounts, assets)[0].message).toMatch(/dépassent/);
+    // Brut sans retenue (dividende d'un PEA) : le brut peut rester égal au montant.
+    expect(validateTransaction({ ...base, type: "dividende", gross: 120, withheldIncomeTax: 0, withheldSocial: 0 }, accounts, assets)).toEqual([]);
   });
   it("refuse un achat sur un livret", () => {
     expect(validateTransaction({ ...base, accountId: "lep", type: "achat", assetId: "sp500", quantity: 1 }, accounts, assets).length).toBeGreaterThan(0);

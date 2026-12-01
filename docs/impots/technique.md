@@ -21,7 +21,7 @@ Route `/impots`, module `impots` (`packages/ui/src/shared/nav.ts`). Le module co
 | Core | `packages/core/src/portfolio/securitiesGains.ts` | Compensation des plus et moins-values du compte-titres et report des moins-values. |
 | Core | `packages/core/src/model/params.ts` | Taux par défaut (`defaultParams().tax`, `crypto.exemptionThreshold`), `incomeTaxRate`, `taxRegimeLabel`, `isRetirementPlan`. |
 | Core | `packages/core/src/model/institutions.ts` | `institutionWithholds`, `crowdTaxOf` : retenues d'un établissement. |
-| Core | `packages/core/src/model/incomeWithholding.ts` | `grossFromNet`, `netFromGross` : brut, retenues et net d'un revenu. |
+| Core | `packages/core/src/model/incomeWithholding.ts` | `grossFromNet`, `netFromGross` : brut, retenues et net d'un revenu ; `incomeWithheld`, `incomeNet`, `withholdingTaxLine` : total retenu, net crédité et ligne « Impôts » reliée. |
 | UI (réglages) | `packages/ui/src/features/settings/pages/Parametres/PlanTab.tsx` | Section « Fiscalité » de Paramètres › Plan, où se règlent les taux. |
 | UI (réglages) | `packages/ui/src/features/settings/dialogs/InstitutionDialog.tsx` | Section « Fiscalité » d'un établissement (prélève ou non, taux qui diffèrent). |
 | Core (alertes) | `packages/core/src/alerts/alerts.ts` | En novembre et décembre, alerte « Liste de fin d'année » qui renvoie vers `/impots`. |
@@ -44,7 +44,7 @@ La page ne fait aucun appel propre : tout vient de `workspace.load`, calculé c�
 
 ### Retenues sur un revenu (`resolveIncome`, `tax/taxReport.ts`)
 
-1. `gross` saisi : il prime, avec les retenues saisies. Statut `a_verifier` si brut − retenues ≠ montant reçu (tolérance 0,02 €), sauf si le montant reçu est le brut (crowdlending dont les impôts sont débités à part).
+1. `gross` saisi : il prime, avec les retenues saisies. Un revenu soumis à retenue est au brut (`amount` = `gross`), ses retenues étant débitées par sa ligne « Impôts » reliée ([décision 0011](../decisions/0011-retenues-revenu-brut-et-ligne-impots.md)). Statut `a_verifier` si le montant n'est ni le brut ni le brut − retenues (tolérance 0,02 €).
 2. Crowdlending : `crowdTaxOf(data, compte, année)` donne `withheld`, `incomeTax`, `social` et `rate` = leur somme ; brut = net / (1 − taux), acompte = brut × `incomeTax`, le reste en prélèvements sociaux. Année de dispense : `incomeTax` = 0.
 3. Établissement qui ne prélève pas (`institutionWithholds` faux) : le montant reçu est le brut.
 4. Sinon : `grossFromNet(net, effectiveWithholding(...))`, brut = net / (1 − acompte − prélèvements sociaux). Acompte = taux de l'établissement, sinon `pfuIncomeTax` ; 0 pour des intérêts (pas des dividendes) d'une année et d'un établissement dispensés (`withholdingDispensed`), quel que soit le taux de l'établissement. Prélèvements sociaux = taux de l'établissement, sinon `socialRateFor(année, "placement")`.
@@ -59,7 +59,7 @@ Par compte (archivés à valeur nulle exclus), par année :
 - Compte-titres : à la source = PS retenus + acompte ; à la déclaration = PS non retenus (brut × `socialRateFor(année, "patrimoine")`) + brut × `incomeTaxRate` − acompte. Plus-values : `securitiesGains` sur les cessions des comptes-titres hors SCPI, puis `taxableGain × (incomeTaxRate + socialRateFor(année, "patrimoine"))`, réparti au prorata des résultats positifs de chaque compte.
 - Crowdlending : retenues de la plateforme à la source ; à la déclaration, `crowdDueAtDeclaration` : rien de retenu, brut × (taux d'impôt + PS) ; prélèvements sociaux seuls retenus (année de dispense), brut × taux d'impôt ; acompte retenu, rien de plus (l'acompte est traité comme l'impôt définitif, pas de régularisation au barème).
 - Crypto : `cryptoTax().years[].total` réparti entre comptes au prorata de leur plus-value de l'année.
-- Opérations « Impôts » du Journal : ajoutées au retenu à la source, sauf sur les comptes où Hamac calcule déjà les retenues (`WITHHOLDING_COMPUTED` : assurance-vie, compte-titres, crowdlending, quand l'établissement prélève). Elles servent alors de contrôle, et pour le crowdlending un écart ≥ 1 € avec les retenues notées donne une remarque.
+- Opérations « Impôts » du Journal : ajoutées au retenu à la source, sauf sur les comptes où Hamac calcule déjà les retenues (`WITHHOLDING_COMPUTED` : assurance-vie, compte-titres, crowdlending, quand l'établissement prélève). Elles servent alors de contrôle, et pour le crowdlending un écart ≥ 1 € avec les retenues notées donne une remarque. Une ligne reliée à un revenu (`taxForId`) n'est jamais ajoutée : ses retenues sont déjà comptées avec le revenu, quel que soit l'établissement.
 
 Échéance : `declarationSettled(year, asOf)` est vrai à partir du `${year + 1}-08-01` (`TAX_NOTICE_DAY`). Source citée : impots.gouv.fr, calendrier de la déclaration des revenus (avis en ligne entre fin juillet et début août). `nextDeclarationYear(asOf)` = année en cours si l'avis de l'an dernier est sorti, sinon l'an dernier. Le bloc 1 affiche les `years[].atDeclaration` non nuls de cette année.
 
@@ -91,7 +91,7 @@ Repères (`kindFacts`) : 8 ans d'une assurance-vie (96 mois), 5 ans d'un PEA (60
 De min(`profile.startMonth`, première opération) à l'année en cours :
 
 - `avSocial` = intérêts nets des assurances-vie × `socialAv` / (1 − `socialAv`).
-- Coupons et dividendes des comptes-titres : `resolveIncome` ; `couponsSocial` = PS retenus, sinon brut × `socialRateFor(année, "patrimoine")` ; `couponsIncomeTax` = brut × `incomeTaxRate` ; `regularisation` = `couponsIncomeTax` − acompte.
+- Coupons et dividendes des comptes-titres : `couponsNet` = net crédité (`incomeNet` : le brut moins les retenues de la ligne reliée) ; `resolveIncome` ; `couponsSocial` = PS retenus, sinon brut × `socialRateFor(année, "patrimoine")` ; `couponsIncomeTax` = brut × `incomeTaxRate` ; `regularisation` = `couponsIncomeTax` − acompte.
 - Crypto : `cryptoTax().years`.
 - `securitiesGain` = `taxableGain` de `securitiesGains` (hors SCPI) ; impôt et PS au taux de l'année.
 - Crowdlending : retenues de la plateforme, sinon brut × (taux d'impôt + PS de l'année).

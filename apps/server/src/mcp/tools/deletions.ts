@@ -86,7 +86,12 @@ const KINDS: Record<string, DeletionKind> = {
       if (!t) return null;
       const account = ws.accounts.find((a) => a.id === t.accountId)?.name ?? t.accountId;
       const asset = t.assetId ? ws.assets.find((a) => a.id === t.assetId)?.name : null;
-      return { label: `Opération du ${t.date} : ${TX_LABELS[t.type]} de ${t.amount} € sur « ${account} »${asset ? `, ${asset}` : ""}`, consequences: ["les encours, plus-values et impôts calculés changent en conséquence"] };
+      const tax = ws.transactions.find((x) => x.taxForId === id);
+      return {
+        label: `Opération du ${t.date} : ${TX_LABELS[t.type]} de ${t.amount} € sur « ${account} »${asset ? `, ${asset}` : ""}`,
+        consequences: ["les encours, plus-values et impôts calculés changent en conséquence", ...(tax ? [`sa ligne « Impôts » reliée de ${tax.amount} € est supprimée avec elle`] : [])],
+        blocker: t.taxForId ? "Cette ligne « Impôts » débite les retenues d'un revenu et suit ce revenu : supprimez ou corrigez le revenu (taxForId)." : undefined,
+      };
     },
   },
   statement: {

@@ -1,5 +1,5 @@
 import { guessAssetKind, parseAmount, parseDate, guessType } from "./csv";
-import { ALLOWED_TYPES, monthOf, TX_NEEDS_ASSET, validateTransaction, type Account, type Asset, type AssetKind, type Schedule, type Transaction, type TxType } from "../model";
+import { ALLOWED_TYPES, incomeNet, incomeWithheld, monthOf, TX_NEEDS_ASSET, validateTransaction, type Account, type Asset, type AssetKind, type Schedule, type Transaction, type TxType } from "../model";
 import { daysBetween } from "../base";
 import { ISIN_PATTERN } from "./isin";
 
@@ -208,7 +208,13 @@ export function buildImport(input: BuildImportInput): ImportProposal[] {
   };
   // Doublons : chaque opération déjà au journal n'en excuse qu'une ; deux lignes identiques d'un relevé restent deux opérations.
   const already = new Map<string, number>();
-  for (const t of existing) if (t.accountId === account.id) already.set(dupKey(t), (already.get(dupKey(t)) ?? 0) + 1);
+  const count = (key: string) => already.set(key, (already.get(key) ?? 0) + 1);
+  for (const t of existing) {
+    if (t.accountId !== account.id) continue;
+    count(dupKey(t));
+    // Revenu soumis à retenue : au brut au journal, mais un relevé bancaire n'en montre souvent que le net crédité.
+    if (incomeWithheld(t) > 0) count(dupKey({ ...t, amount: incomeNet(t) }));
+  }
   const programmedUsed = new Set<string>();
   // Un transfert n'a qu'une ligne au journal : on le cherche des deux côtés, avec son sens.
   const transfers = existing.filter((t) => t.type === "transfert" && (t.accountId === account.id || t.counterAccountId === account.id));

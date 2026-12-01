@@ -45,7 +45,7 @@ export type { TxPreset };
 import { FxFields } from "./FxFields";
 import { rateInUse, rateToStore } from "@/features/entry/lib/fxEntry";
 import { useEcbRate } from "@/features/entry/lib/useEcbRate";
-import { couponHint } from "@/features/entry/lib/incomeDetail";
+import { couponHint, grossToStore } from "@/features/entry/lib/incomeDetail";
 
 /** Préréglage : la saisie s'ouvre sur la création d'un fonds euros. */
 export const NEW_FUND_PRESET = "nouveau-fonds-euros";
@@ -170,7 +170,7 @@ export function TransactionDialog({
     fee: isTrade || isArbitrage ? d.fee : null,
     accrued: isBond && isTrade ? d.accrued : null,
     comment: d.comment,
-    gross: taxDetail ? d.gross : null,
+    gross: taxDetail ? grossToStore(d) : null,
     withheldIncomeTax: taxDetail ? d.withheldIncomeTax : null,
     withheldSocial: taxDetail ? d.withheldSocial : null,
     withheldForeign: taxDetail ? d.withheldForeign : null,
@@ -197,7 +197,7 @@ export function TransactionDialog({
   const depositErr = (f: string) => (showErrors ? (depositErrors.find((e) => e.field === f)?.message ?? null) : null);
   const allInUnitCost = isTrade && d.amount && d.quantity ? d.amount / d.quantity : null;
   const withdrawHint = available && <AvailableBalanceHint available={available} date={d.date} amount={d.amount} onWithdrawAll={(v) => set("amount", v)} />;
-  const amountHelp = d.type === "correction" ? "Négatif pour baisser la valeur calculée." : taxDetail ? "Ce qui arrive sur le compte, retenues déduites quand l'établissement les prélève sur le versement." : withdrawHint || undefined;
+  const amountHelp = d.type === "correction" ? "Négatif pour baisser la valeur calculée." : taxDetail ? "Avant retenues. Les retenues notées ci-dessous sont débitées par une ligne « Impôts » reliée à ce revenu." : withdrawHint || undefined;
 
   const submit = (again: boolean) => {
     setShowErrors(true);
@@ -420,7 +420,7 @@ export function TransactionDialog({
           <ArbitrageFields d={d} patch={(p) => setD((x) => (x ? { ...x, ...p } : x))} err={err} account={account} choices={arbitrageChoices(account, idx.activeAssets)} fromFund={fromFund} toFund={toFund} />
         ) : (
           <FormGrid cols={needsAsset ? 3 : 2}>
-            <Field label={taxDetail ? "Montant crédité" : "Montant"} error={err("amount")} help={amountHelp}>
+            <Field label={taxDetail ? "Montant brut" : "Montant"} error={err("amount")} help={amountHelp}>
               {(id) => <MoneyInput id={id} value={d.amount} allowNegative={d.type === "correction"} onChange={(v) => patch({ amount: v })} />}
             </Field>
             {needsAsset && (
@@ -438,7 +438,7 @@ export function TransactionDialog({
             amount={d.amount}
             rate={fxRate}
             ecb={ecb}
-            label={d.type === "achat" ? "Total débité" : d.type === "vente" ? "Total reçu" : "Montant reçu"}
+            label={d.type === "achat" ? "Total débité" : d.type === "vente" ? "Total reçu" : taxDetail ? "Montant brut" : "Montant reçu"}
             patch={(p) => setD((x) => (x ? { ...x, ...p } : x))}
             err={err}
           />

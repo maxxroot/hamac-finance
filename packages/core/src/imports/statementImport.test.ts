@@ -75,6 +75,13 @@ describe("comparaison avec le journal", () => {
     expect(r.map((p) => p.status)).toEqual(["doublon", "ok"]);
   });
 
+  it("coupon au brut avec retenues : la ligne du net crédité sur le relevé est un doublon, comme l'impôt débité", () => {
+    const coupon: Transaction = { ...existing, id: "c", type: "interets", amount: 100, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 };
+    const tax: Transaction = { ...existing, id: "i", type: "impots", amount: 31.4, taxForId: "c" };
+    const r = run([line({ amount: 68.6, label: "COUPON NET" }), line({ amount: -31.4, label: "IMPOTS" })], [coupon, tax]);
+    expect(r.map((p) => [p.tx.type, p.status])).toEqual([["interets", "doublon"], ["impots", "doublon"]]);
+  });
+
   it("un doublon d'un autre compte ne compte pas", () => {
     expect(run([line({})], [{ ...existing, accountId: "autre" }])[0]!.status).toBe("ok");
   });
