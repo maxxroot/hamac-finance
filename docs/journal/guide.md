@@ -19,7 +19,7 @@ La page est la même en format « retraite » et en format « patrimoine ».
 Trois boutons :
 
 - **Importer** : lit un relevé de banque ou de courtier (CSV, OFX ou QIF).
-- **Exporter** : télécharge en CSV les opérations affichées, filtres compris.
+- **Exporter** : télécharge en CSV les opérations affichées, filtres compris. Un texte qui commence par `=`, `+`, `-` ou `@` (un libellé de virement, par exemple) est précédé d'une apostrophe, pour que le tableur l'affiche au lieu de l'exécuter comme une formule.
 - **Nouvelle opération** : ouvre la fenêtre de saisie.
 
 ### Barre de filtres

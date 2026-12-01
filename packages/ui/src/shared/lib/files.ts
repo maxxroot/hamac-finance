@@ -42,9 +42,23 @@ export function pickTextFile(accept: string): Promise<{ name: string; content: s
   });
 }
 
-export function toCsv(rows: Array<Array<string | number | null | undefined>>): string {
-  const cell = (v: string | number | null | undefined) => {
-    const s = v == null ? "" : typeof v === "number" ? String(v).replace(".", ",") : v;
+/**
+ * Un tableur exécute une cellule qui commence par = + - @ (ou une tabulation, un retour) comme une formule :
+ * un libellé de virement choisi par un tiers pourrait ainsi lancer un lien ou un calcul à l'ouverture du fichier.
+ * Ces textes sont préfixés d'une apostrophe (recommandation OWASP « CSV Injection ») ; les nombres restent des nombres.
+ */
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+type CsvValue = string | number | null | undefined;
+
+export function toCsv(rows: CsvValue[][]): string {
+  const text = (v: CsvValue): string => {
+    if (v == null) return "";
+    if (typeof v === "number") return String(v).replace(".", ",");
+    return FORMULA_START.test(v) ? `'${v}` : v;
+  };
+  const cell = (v: CsvValue) => {
+    const s = text(v);
     return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return "﻿" + rows.map((r) => r.map(cell).join(";")).join("\r\n");

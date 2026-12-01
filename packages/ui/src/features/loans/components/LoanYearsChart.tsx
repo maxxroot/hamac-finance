@@ -4,6 +4,7 @@ import { Amount } from "@/shared/components/Amount";
 import { Chart, axisStyle, tooltipStyle, type ChartOption } from "@/shared/components/Chart";
 import { EmptyRow, Table, Td, Th, Tr } from "@/shared/components/table";
 import { useChartColors } from "@/shared/lib/colors";
+import { tooltipRow } from "@/shared/lib/tooltipHtml";
 
 const money = (v: number) => formatEur(v, { compact: true });
 
@@ -15,10 +16,6 @@ const SERIES = [
 ] as const;
 
 const total = (y: LoanYear) => y.capital + y.interest + y.insurance;
-
-function tooltipRow(color: string, label: string, value: string): string {
-  return `<div style="display:flex;justify-content:space-between;gap:20px"><span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:${color}"></span>${label}</span><b>${value}</b></div>`;
-}
 
 /** Ce que coûte le crédit chaque année : capital remboursé, intérêts et assurance. */
 export function LoanYearsChart({ loan }: { loan: Loan }) {

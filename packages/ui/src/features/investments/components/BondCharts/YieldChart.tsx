@@ -31,7 +31,7 @@ export function YieldChart({ held }: { held: readonly PositionState[] }) {
           const q = firstParam(p);
           const l = groups[q.seriesIndex ?? 0]?.[q.dataIndex];
           if (!l) return "";
-          return `${tooltipTitle(c, `${flagOf(l)}${l.asset.name}`)}${tooltipRow(null, "Échéance", formatDate(l.bond!.terms.maturityDate))}${tooltipRow(null, "Rendement actuariel", pct(l.bond!.ytm!))}${tooltipRow(null, "Nominal", l.currency === "EUR" ? money(l.bond!.nominal) : formatMoney(l.bond!.nominal, l.currency, { compact: true }))}`;
+          return `${tooltipTitle(c, l.asset.name, flagOf(l))}${tooltipRow(null, "Échéance", formatDate(l.bond!.terms.maturityDate))}${tooltipRow(null, "Rendement actuariel", pct(l.bond!.ytm!))}${tooltipRow(null, "Nominal", l.currency === "EUR" ? money(l.bond!.nominal) : formatMoney(l.bond!.nominal, l.currency, { compact: true }))}`;
         },
       },
       legend: topLegend(c, kinds.map((kind) => KIND_LABELS[kind])),

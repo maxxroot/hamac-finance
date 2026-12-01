@@ -44,7 +44,7 @@ export function IssuersChart({ breakdown }: { breakdown: BondBreakdown }) {
         formatter: (p: TooltipParam | TooltipParam[]) => {
           const r = ordered[firstParam(p).dataIndex];
           if (!r) return "";
-          return tooltipRow(k.kind[r.kind], `${r.country ? flagHtml(r.country) : ""}${issuerName(r)}`, `${money(r.nominal)} · ${pct(r.share, 1)}`);
+          return tooltipRow(k.kind[r.kind], issuerName(r), `${money(r.nominal)} · ${pct(r.share, 1)}`, r.country ? flagHtml(r.country) : "");
         },
       },
       legend: { show: false },

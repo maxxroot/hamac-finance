@@ -13,6 +13,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Assistants (MCP) : chaque message d'un lot compte dans la limite de 120 par minute.
 - Requêtes de l'interface limitées à 1 Mio, sauf la restauration d'une sauvegarde et les imports en masse (32 Mio, deux à la fois).
 - Cours communs : un titre invalide venu d'une sauvegarde restaurée ne peut plus interrompre l'actualisation des cours de toute l'instance, et les titres que plus personne ne détient ne ralentissent plus le rythme d'actualisation.
+- Graphiques : le nom d'un titre, d'un compte ou d'un émetteur s'affiche toujours comme du texte dans les info-bulles.
+- Export CSV : un texte qui commence par `=`, `+`, `-` ou `@` est précédé d'une apostrophe, pour qu'un tableur ne l'exécute pas comme une formule.
 
 ## [0.5.0] - 2026-12-01
 

@@ -5,14 +5,11 @@ import { useChartColors, type ChartColors } from "@/shared/lib/colors";
 import { cn } from "@/shared/lib/cn";
 import { gainBand, historyForPeriod, PERIODS, type AssetLine, type EvolutionPoint, type PeriodKey } from "@/shared/lib/evolution";
 import { capitalize, formatMonth } from "@/shared/lib/numbers";
+import { tooltipRow } from "@/shared/lib/tooltipHtml";
 
 const money = (v: number) => formatEur(v, { compact: true });
 const TOTAL = "Valeur totale";
 const INVESTED = "Montant investi";
-
-function tooltipRow(color: string, label: string, value: string): string {
-  return `<div style="display:flex;justify-content:space-between;gap:20px"><span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:${color}"></span>${label}</span><b>${value}</b></div>`;
-}
 
 export function PeriodSelector({ value, onChange }: { value: PeriodKey; onChange: (p: PeriodKey) => void }) {
   return (
