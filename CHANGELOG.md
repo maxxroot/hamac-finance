@@ -6,6 +6,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.5.0] - 2026-12-01
+
+Les coupons et dividendes se saisissent maintenant à partir du brut annoncé par l'établissement : Hamac calcule les impôts retenus et le net réellement crédité, et le journal montre ces retenues.
+
+Aucune migration ni aucun réglage `.env` : la mise à jour se fait comme d'habitude.
+
 ### Ajouté
 
 - Coupon d'une obligation : en notant des intérêts sur une obligation, Hamac affiche le coupon brut prévu par son calendrier, pour le nominal détenu la veille (converti en euros pour un titre en devise). « Reprendre ce coupon » remplit le brut, l'acompte d'impôt, les prélèvements sociaux et le net crédité d'un coup.
@@ -152,7 +158,8 @@ Première version publique : une application web auto-hébergée, avec PostgreSQ
 
 - L'application de bureau (Electron) : seule la version web est maintenue. La dernière version de bureau reste disponible au tag `derniere-version-desktop`.
 
-[Non publié]: https://github.com/maxxroot/hamac-finance/compare/v0.4.1...HEAD
+[Non publié]: https://github.com/maxxroot/hamac-finance/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/maxxroot/hamac-finance/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/maxxroot/hamac-finance/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/maxxroot/hamac-finance/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/maxxroot/hamac-finance/compare/v0.3.0...v0.3.1
