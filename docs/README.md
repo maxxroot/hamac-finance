@@ -75,3 +75,4 @@ Une fonctionnalité nouvelle ou modifiée met à jour ses deux fichiers dans le 
 - [Décisions](decisions/README.md) : les choix d'architecture et leurs raisons.
 - [Plan de réorganisation](architecture/plan-migration-structure.md) : le chantier du 2026-11-12.
 - [Propositions](propositions/) : chantiers étudiés, pas encore engagés.
+- [Audits](audits/README.md) : revues de sécurité datées, constats et corrections.

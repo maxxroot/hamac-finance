@@ -1,6 +1,7 @@
 # Comptes et sécurité : documentation technique
 
 > Pour l'utilisateur : [guide](guide.md).
+> Dernier audit de sécurité : [2026-12-01](../audits/2026-12-01-securite.md).
 
 ## Où est le code
 

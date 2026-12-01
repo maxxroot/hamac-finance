@@ -75,8 +75,8 @@ describe("documentation", () => {
   it("chaque sujet a son guide et sa documentation technique", () => {
     const docs = join(REPO, "docs");
     const subjects = readdirSync(docs).filter((d) => statSync(join(docs, d)).isDirectory() && !SKIP_DIRS.has(d));
-    // Dossiers qui ne sont pas des sujets : architecture générale, décisions, propositions, captures d'écran.
-    const general = new Set(["architecture", "decisions", "propositions", "captures"]);
+    // Dossiers qui ne sont pas des sujets : architecture générale, décisions, propositions, audits, captures d'écran.
+    const general = new Set(["architecture", "decisions", "propositions", "audits", "captures"]);
     const incomplete = subjects
       .filter((d) => !general.has(d))
       .filter((d) => !existsSync(join(docs, d, "technique.md")) || (!existsSync(join(docs, d, "guide.md")) && !NO_GUIDE.has(d)))
