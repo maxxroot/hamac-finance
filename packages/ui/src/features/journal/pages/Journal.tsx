@@ -14,6 +14,7 @@ import { Badge, Button, Card, PageHeader } from "@/shared/components/ui";
 import { formatDate, formatQty } from "@/shared/lib/numbers";
 import { useMutate, useWorkspaceIndex } from "@/shared/lib/workspace";
 import { dateOrderKey } from "@/features/journal/lib/dateOrder";
+import { withheldDetail, withheldTotal } from "@/features/journal/lib/withheld";
 
 /** Sens de l'opération pour le compte principal : + entrée, − sortie, 0 interne. */
 function direction(t: Transaction): 1 | -1 | 0 {
@@ -102,7 +103,7 @@ export function Journal() {
       titre: (t) => (t.assetId ? idx?.assetById.get(t.assetId)?.name : null),
       montant: (t) => direction(t) * t.amount,
       quantite: (t) => t.quantity,
-      frais: (t) => t.fee,
+      frais: (t) => t.fee ?? withheldTotal(t),
       commentaire: (t) => t.comment || null,
     },
     { key: "date", dir: "desc" },
@@ -128,7 +129,7 @@ export function Journal() {
                 downloadText(
                   `hamac-journal-${new Date().toISOString().slice(0, 10)}.csv`,
                   toCsv([
-                    ["Date", "Compte", "Opération", "Titre", "ISIN", "Montant", "Quantité", "Frais", "Vers le compte", "Commentaire"],
+                    ["Date", "Compte", "Opération", "Titre", "ISIN", "Montant", "Quantité", "Frais", "Brut", "Retenues", "Vers le compte", "Commentaire"],
                     ...rows.map((t) => [
                       t.date,
                       idx.accountById.get(t.accountId)?.name,
@@ -138,6 +139,8 @@ export function Journal() {
                       t.amount,
                       t.quantity,
                       t.fee,
+                      t.gross,
+                      withheldTotal(t),
                       t.counterAccountId ? idx.accountById.get(t.counterAccountId)?.name : "",
                       t.comment,
                     ]),
@@ -211,7 +214,7 @@ export function Journal() {
               Quantité
             </SortTh>
             <SortTh {...by("frais")} align="right">
-              dont frais
+              Frais ou retenues
             </SortTh>
             <SortTh {...by("commentaire")}>Commentaire</SortTh>
             <Th />
@@ -254,8 +257,8 @@ export function Journal() {
                 <Td align="right" className="text-fg-muted">
                   {formatQty(t.quantity)}
                 </Td>
-                <Td align="right" className="text-fg-muted">
-                  {t.fee ? <Amount value={t.fee} /> : ""}
+                <Td align="right" className="text-fg-muted" title={withheldDetail(t) ?? undefined}>
+                  {t.fee ? <Amount value={t.fee} /> : withheldTotal(t) ? <Amount value={withheldTotal(t)!} /> : ""}
                 </Td>
                 <Td className="max-w-48 truncate text-fg-muted" title={t.comment || undefined}>{t.comment}</Td>
                 <Td className="w-20">

@@ -6,6 +6,7 @@ export * from "./validation";
 export * from "./prices";
 export * from "./institutionProtection";
 export * from "./institutions";
+export * from "./incomeWithholding";
 export * from "./protection";
 export * from "./rates";
 export * from "./allocations";

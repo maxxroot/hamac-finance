@@ -20,7 +20,8 @@ Route `/declaration`, module `impots` (`packages/ui/src/shared/nav.ts`). Pas de 
 | Core | `packages/core/src/tax/fiscalRules.ts` | `RULES` par année de revenus, `BOXES_2025`, `fiscalRulesFor`, `LAST_VERIFIED_INCOME_YEAR`, `socialRateFor`. |
 | Core | `packages/core/src/tax/cryptoTax.ts` | Cessions crypto et résultat annuel (CGI, art. 150 VH bis). |
 | Core | `packages/core/src/portfolio/securitiesGains.ts` | Compensation et report des moins-values (3VG, 3VH). |
-| Core | `packages/core/src/model/institutions.ts` | `InstitutionTax` (`report`, `withholds`, `withheldIncomeTax`, `withheldSocial`), `NO_INSTITUTION_TAX`, `institutionWithholds`, `grossFromNet`, `crowdTaxOf`. |
+| Core | `packages/core/src/model/institutions.ts` | `InstitutionTax` (`report`, `withholds`, `withheldIncomeTax`, `withheldSocial`), `NO_INSTITUTION_TAX`, `institutionWithholds`, `crowdTaxOf`. |
+| Core | `packages/core/src/model/incomeWithholding.ts` | `grossFromNet`, `netFromGross` : brut, retenues et net d'un revenu. |
 | API | `packages/api/src/accounts/procedures.ts` | `taxStatements.save`, `institutions.upsert`. |
 | API | `packages/api/src/system/procedures.ts` | Champ `taxStatements: TaxStatementAmount[]` du `Workspace`. |
 | Backend | `packages/backend/src/handlers/accounts.ts` | Handler `taxStatements.save` (remplace, en transaction, les montants d'un établissement pour une année). |

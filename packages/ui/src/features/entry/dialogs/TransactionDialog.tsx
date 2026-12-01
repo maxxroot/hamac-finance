@@ -23,7 +23,6 @@ import {
   institutionWithholding,
   formatEur,
   formatMoney,
-  grossFromNet,
   roundCents,
   validateTransaction,
   type Account,
@@ -46,6 +45,7 @@ export type { TxPreset };
 import { FxFields } from "./FxFields";
 import { rateInUse, rateToStore } from "@/features/entry/lib/fxEntry";
 import { useEcbRate } from "@/features/entry/lib/useEcbRate";
+import { couponHint } from "@/features/entry/lib/incomeDetail";
 
 /** Préréglage : la saisie s'ouvre sur la création d'un fonds euros. */
 export const NEW_FUND_PRESET = "nouveau-fonds-euros";
@@ -197,7 +197,7 @@ export function TransactionDialog({
   const depositErr = (f: string) => (showErrors ? (depositErrors.find((e) => e.field === f)?.message ?? null) : null);
   const allInUnitCost = isTrade && d.amount && d.quantity ? d.amount / d.quantity : null;
   const withdrawHint = available && <AvailableBalanceHint available={available} date={d.date} amount={d.amount} onWithdrawAll={(v) => set("amount", v)} />;
-  const amountHelp = d.type === "correction" ? "Négatif pour baisser la valeur calculée." : withdrawHint || undefined;
+  const amountHelp = d.type === "correction" ? "Négatif pour baisser la valeur calculée." : taxDetail ? "Ce qui arrive sur le compte, retenues déduites quand l'établissement les prélève sur le versement." : withdrawHint || undefined;
 
   const submit = (again: boolean) => {
     setShowErrors(true);
@@ -420,11 +420,7 @@ export function TransactionDialog({
           <ArbitrageFields d={d} patch={(p) => setD((x) => (x ? { ...x, ...p } : x))} err={err} account={account} choices={arbitrageChoices(account, idx.activeAssets)} fromFund={fromFund} toFund={toFund} />
         ) : (
           <FormGrid cols={needsAsset ? 3 : 2}>
-            <Field
-              label="Montant"
-              error={err("amount")}
-              help={amountHelp}
-            >
+            <Field label={taxDetail ? "Montant crédité" : "Montant"} error={err("amount")} help={amountHelp}>
               {(id) => <MoneyInput id={id} value={d.amount} allowNegative={d.type === "correction"} onChange={(v) => patch({ amount: v })} />}
             </Field>
             {needsAsset && (
@@ -451,9 +447,10 @@ export function TransactionDialog({
         {taxDetail && (
           <TaxDetailFields
             draft={d}
-            onChange={(patch) => setD((x) => (x ? { ...x, ...patch } : x))}
+            onChange={patch}
             error={err("gross")}
-            prefill={account && d.amount ? grossFromNet(d.amount, institutionWithholding(account.institutionId ? idx.institutionById.get(account.institutionId) : null, +d.date.slice(0, 4), idx.ws.params, d.type === "dividende" ? "dividende" : "interets")) : null}
+            rates={account ? institutionWithholding(account.institutionId ? idx.institutionById.get(account.institutionId) : null, +d.date.slice(0, 4), idx.ws.params, d.type === "dividende" ? "dividende" : "interets") : null}
+            coupon={d.type === "interets" ? couponHint(idx.ws.transactions, asset, d.accountId, d.date, d.id, rate) : null}
           />
         )}
 

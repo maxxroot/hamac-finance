@@ -6,6 +6,16 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Coupon d'une obligation : en notant des intérêts sur une obligation, Hamac affiche le coupon brut prévu par son calendrier, pour le nominal détenu la veille (converti en euros pour un titre en devise). « Reprendre ce coupon » remplit le brut, l'acompte d'impôt, les prélèvements sociaux et le net crédité d'un coup.
+- Journal : la colonne « Frais ou retenues » montre aussi les impôts retenus sur un dividende ou des intérêts, avec le brut et chaque retenue au survol. L'export CSV gagne les colonnes « Brut » et « Retenues ».
+- Assistants (MCP) : `list_transactions` renvoie le brut et les retenues d'un revenu dont le détail fiscal est noté.
+
+### Corrigé
+
+- Détail fiscal d'un dividende ou d'intérêts : le calcul part du brut quand il est saisi (le net crédité va alors dans le montant), au lieu de toujours partir du montant : un brut tapé comme montant donnait un brut gonflé. Un message signale aussi un montant crédité égal au brut alors que des retenues sont notées : le compte était crédité du brut sans que rien ne le montre.
+
 ## [0.4.1] - 2026-11-24
 
 Correction de la saisie des dates.

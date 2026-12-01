@@ -20,7 +20,8 @@ Route `/impots`, module `impots` (`packages/ui/src/shared/nav.ts`). Le module co
 | Core | `packages/core/src/tax/taxReport.ts` | `resolveIncome` (brut et retenues d'un revenu), `accountWithholds`, `securityDisposals` (exclut les SCPI), partagés avec l'aide à la déclaration. |
 | Core | `packages/core/src/portfolio/securitiesGains.ts` | Compensation des plus et moins-values du compte-titres et report des moins-values. |
 | Core | `packages/core/src/model/params.ts` | Taux par défaut (`defaultParams().tax`, `crypto.exemptionThreshold`), `incomeTaxRate`, `taxRegimeLabel`, `isRetirementPlan`. |
-| Core | `packages/core/src/model/institutions.ts` | `institutionWithholds`, `crowdTaxOf`, `grossFromNet` : retenues d'un établissement. |
+| Core | `packages/core/src/model/institutions.ts` | `institutionWithholds`, `crowdTaxOf` : retenues d'un établissement. |
+| Core | `packages/core/src/model/incomeWithholding.ts` | `grossFromNet`, `netFromGross` : brut, retenues et net d'un revenu. |
 | UI (réglages) | `packages/ui/src/features/settings/pages/Parametres/PlanTab.tsx` | Section « Fiscalité » de Paramètres › Plan, où se règlent les taux. |
 | UI (réglages) | `packages/ui/src/features/settings/dialogs/InstitutionDialog.tsx` | Section « Fiscalité » d'un établissement (prélève ou non, taux qui diffèrent). |
 | Core (alertes) | `packages/core/src/alerts/alerts.ts` | En novembre et décembre, alerte « Liste de fin d'année » qui renvoie vers `/impots`. |

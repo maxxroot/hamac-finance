@@ -43,7 +43,7 @@ Une ligne par opération, de la plus récente à la plus ancienne. Un clic sur u
 | Titre | Le titre concerné. Pour un arbitrage : « support cédé → support reçu ». Pour un transfert vers un contrat : « → fonds euros d'arrivée ». |
 | Montant | Positif et en vert pour l'argent qui entre, négatif et en rouge pour celui qui sort. Un achat et un transfert sont négatifs, sans couleur. Un arbitrage n'a pas de signe : l'argent reste dans le compte. |
 | Quantité | Parts, unités de crypto, ou nominal d'une obligation. |
-| dont frais | Les frais compris dans un achat, une vente ou un arbitrage. |
+| Frais ou retenues | Les frais compris dans un achat, une vente ou un arbitrage. Pour un dividende ou des intérêts dont le détail fiscal est noté : le total des impôts retenus par l'établissement ; le survol donne le brut et chaque retenue. |
 | Commentaire | Votre note, ou le libellé du relevé importé. |
 
 Au survol d'une ligne apparaissent ses actions :
@@ -136,9 +136,21 @@ Pour le coupon d'une obligation détenue dans le contrat, laissez le support par
 
 ### Noter le détail fiscal d'un dividende ou d'intérêts
 
-Sur un compte-titres ou une plateforme de crowdlending, un bloc **« Détail fiscal (facultatif) »** apparaît pour un dividende ou des intérêts : revenu brut, acompte d'impôt, prélèvements sociaux et retenue à l'étranger, tels que sur le relevé. Le montant reste le net reçu.
+Sur un compte-titres ou une plateforme de crowdlending, un bloc **« Détail fiscal (facultatif) »** apparaît pour un dividende ou des intérêts : revenu brut, acompte d'impôt, prélèvements sociaux et retenue à l'étranger, tels que sur le relevé. Le **montant crédité**, au-dessus, est ce qui arrive vraiment sur le compte : le net, quand l'établissement retient les impôts sur le versement.
 
-Le bouton **« Calculer d'après les taux »** remplit ces champs à partir des taux de l'établissement ou de Paramètres › Plan. Si le brut moins les retenues ne tombe pas sur le montant reçu, un message signale l'écart.
+Le plus simple est de partir du brut, celui que l'avis annonce :
+
+1. tapez le **revenu brut** ;
+2. cliquez sur **« Calculer retenues et net »** : l'acompte et les prélèvements sociaux se calculent aux taux de l'établissement (ou de Paramètres › Plan), et le net va dans le montant crédité.
+
+Si vous ne connaissez que le net reçu, laissez le brut vide, tapez le montant crédité et cliquez sur **« Calculer le brut d'après le net »**.
+
+**Le coupon d'une obligation.** Choisissez l'obligation dans « Titre concerné » : Hamac indique le coupon prévu par son calendrier, pour le nominal que vous déteniez la veille (« Coupon prévu le 30/11/2026 : 10,00 USD soit 8,00 € brut »). **« Reprendre ce coupon »** remplit le brut, les retenues et le net crédité d'un coup. Comparez avec votre relevé : le taux de change ou les arrondis de l'établissement peuvent faire varier un centime.
+
+Deux messages vous alertent :
+
+- **le montant crédité est égal au brut** alors que des retenues sont notées : soit vous avez tapé le brut comme montant (saisissez alors le net indiqué), soit l'établissement a débité les impôts à part, et il faut aussi saisir cette opération « Impôts » ;
+- **le brut moins les retenues ne tombe pas sur le montant crédité** : l'écart est indiqué.
 
 ### Corriger un écart avec la valeur réelle
 

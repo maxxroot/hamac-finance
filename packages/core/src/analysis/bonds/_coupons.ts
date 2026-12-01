@@ -1,5 +1,5 @@
 import { addDays, currencyOf, roundCents, type IsoDate } from "../../base";
-import { remainingFlows } from "../../investments";
+import { remainingFlows, type BondTerms } from "../../investments";
 import type { Asset, FxBook, Transaction } from "../../model";
 import { bondTerms } from "../../portfolio";
 
@@ -38,6 +38,15 @@ export interface CouponCheck {
 }
 
 export const lineKey = (accountId: string, assetId: string) => `${accountId}|${assetId}`;
+
+/**
+ * Jours admis avant et après la date d'un coupon pour y rapprocher une opération saisie. Fenêtre bornée à une
+ * demi-période : un coupon mensuel ne se rapproche pas du coupon du mois voisin.
+ */
+export function couponWindow(terms: BondTerms): { before: number; after: number } {
+  const half = 365 / Math.max(1, terms.frequency) / 2;
+  return { before: Math.min(MATCH_BEFORE_DAYS, Math.floor(half)), after: Math.min(MATCH_AFTER_DAYS, Math.floor(half)) };
+}
 
 /** Montant brut d'un coupon saisi : le brut du détail fiscal s'il est rempli, sinon le montant reçu. */
 const grossOf = (tx: Transaction) => tx.gross ?? tx.amount;
@@ -83,10 +92,7 @@ export function couponCheck(transactions: readonly Transaction[], assets: readon
       continue;
     }
     const used = new Set<Transaction>();
-    // Fenêtre bornée à une demi-période : un coupon mensuel ne se rapproche pas du coupon du mois voisin.
-    const half = (365 / Math.max(1, terms.frequency)) / 2;
-    const before = Math.min(MATCH_BEFORE_DAYS, Math.floor(half));
-    const after = Math.min(MATCH_AFTER_DAYS, Math.floor(half));
+    const { before, after } = couponWindow(terms);
     for (const f of remainingFlows(terms, first)) {
       // Un coupon dû ces derniers jours n'est attendu que s'il est déjà saisi.
       if (f.date > asOf) break;

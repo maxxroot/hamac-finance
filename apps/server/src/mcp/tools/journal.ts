@@ -13,7 +13,7 @@ export function registerJournalTools(tool: ToolRegistrar, call: Call, canWrite: 
     "list_transactions",
     {
       title: "Opérations du journal",
-      description: "Opérations du journal, les plus récentes d'abord, filtrées par compte, période ou type. Montants en euros, toujours positifs sauf pour une correction.",
+      description: "Opérations du journal, les plus récentes d'abord, filtrées par compte, période ou type. Montants en euros, toujours positifs sauf pour une correction. Un dividende ou des intérêts dont le détail fiscal est saisi portent aussi le brut et les retenues (acompte d'impôt, prélèvements sociaux, retenue étrangère) ; amount reste le montant crédité sur le compte.",
       inputSchema: {
         accountId: z.string().optional(),
         from: isoDate.optional().describe("Date de début incluse."),
@@ -46,6 +46,8 @@ export function registerJournalTools(tool: ToolRegistrar, call: Call, canWrite: 
           quantity: t.quantity,
           fee: t.fee,
           ...(t.fxRate != null ? { fxRate: t.fxRate } : {}),
+          // Revenu dont le détail fiscal est saisi : brut et retenues, tels qu'enregistrés.
+          ...(t.gross != null ? { gross: t.gross, withheldIncomeTax: t.withheldIncomeTax ?? 0, withheldSocial: t.withheldSocial ?? 0, withheldForeign: t.withheldForeign ?? 0 } : {}),
           comment: t.comment,
         })),
       };

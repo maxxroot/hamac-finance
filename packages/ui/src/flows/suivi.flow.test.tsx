@@ -1079,7 +1079,7 @@ describe("journal", () => {
     const newest = firstDate();
     await user.click(screen.getByRole("button", { name: "Date" }));
     expect(firstDate()).not.toBe(newest);
-    for (const col of ["Compte", "Opération", "Titre", "Montant", "Quantité", "dont frais", "Commentaire"]) {
+    for (const col of ["Compte", "Opération", "Titre", "Montant", "Quantité", "Frais ou retenues", "Commentaire"]) {
       await user.click(screen.getByRole("button", { name: col }));
       expect(screen.getByRole("columnheader", { name: col }).getAttribute("aria-sort")).not.toBe("none");
       await user.click(screen.getByRole("button", { name: col }));
@@ -1163,7 +1163,7 @@ describe("journal", () => {
     expect(mime).toBe("text/csv;charset=utf-8");
     // Seule la ligne affichée est exportée, avec le nom et l'ISIN du titre.
     expect(csv.split("\r\n")).toHaveLength(2);
-    expect(csv).toContain("Date;Compte;Opération;Titre;ISIN;Montant;Quantité;Frais;Vers le compte;Commentaire");
+    expect(csv).toContain("Date;Compte;Opération;Titre;ISIN;Montant;Quantité;Frais;Brut;Retenues;Vers le compte;Commentaire");
     expect(csv).toContain("ETF fictif;FR0000000001;1002,00".replace(",00", ""));
 
     await user.click(screen.getByRole("button", { name: /Importer/ }));
@@ -1442,21 +1442,31 @@ describe("fenêtre de saisie d'une opération", () => {
     expect((await workspace()).transactions).toMatchObject([{ type: "achat", amount: 992, fee: 2, accrued: 10 }]);
   });
 
-  it("dividende sur un compte-titres : détail fiscal facultatif, calcul d'après les taux et écart signalé", async () => {
+  it("dividende sur un compte-titres : détail fiscal facultatif, calcul depuis le net ou le brut, écarts signalés", async () => {
     const inst = await rpc<{ id: string }>("institutions.upsert", { name: "Courtier fictif", kind: "courtier", tax: { withholds: true, withheldIncomeTax: 0.128, withheldSocial: 0.186 } });
     const cto = (await rpc<{ id: string }>("accounts.upsert", { kind: "cto", name: "CTO fictif", institutionId: inst.id })).id;
     const etf = await rpc<{ id: string }>("assets.upsert", { kind: "etf", name: "ETF fictif", priceSource: "manuel" });
     const { dialog, onClose, user } = await openDialog({ accountId: cto, type: "dividende", assetId: etf.id });
     expect(within(dialog).getByText("Détail fiscal (facultatif)")).toBeTruthy();
-    await typeInto(user, label(dialog, "Montant"), "68.6");
-    await user.click(within(dialog).getByRole("button", { name: "Calculer d'après les taux" }));
+    await typeInto(user, label(dialog, "Montant crédité"), "68.6");
+    await user.click(within(dialog).getByRole("button", { name: "Calculer le brut d'après le net" }));
     expect(label(dialog, "Revenu brut").value).toBe("100");
     expect(label(dialog, "Acompte d'impôt retenu").value).toBe("12,8");
     expect(label(dialog, "Prélèvements sociaux retenus").value).toBe("18,6");
-    expect(within(dialog).queryByText(/diffère du montant reçu/)).toBeNull();
+    expect(within(dialog).queryByText(/diffère du montant crédité/)).toBeNull();
+    // Le brut saisi : le calcul part de lui, et le net va dans le montant crédité.
+    await typeInto(user, label(dialog, "Revenu brut"), "200");
+    await user.click(within(dialog).getByRole("button", { name: "Calculer retenues et net" }));
+    expect(label(dialog, "Montant crédité").value).toBe("137,2");
+    // Le brut tapé comme montant : signalé.
+    await typeInto(user, label(dialog, "Montant crédité"), "200");
+    expect(within(dialog).getByText(/Le montant crédité est égal au brut/)).toBeTruthy();
+    await typeInto(user, label(dialog, "Montant crédité"), "68.6");
     // Un brut qui ne colle pas avec les retenues est signalé, un brut inférieur au net est refusé.
     await typeInto(user, label(dialog, "Revenu brut"), "120");
-    expect(within(dialog).getByText(/Le brut moins les retenues diffère du montant reçu de/)).toBeTruthy();
+    await typeInto(user, label(dialog, "Acompte d'impôt retenu"), "12.8");
+    await typeInto(user, label(dialog, "Prélèvements sociaux retenus"), "18.6");
+    expect(within(dialog).getByText(/Le brut moins les retenues diffère du montant crédité de/)).toBeTruthy();
     await typeInto(user, label(dialog, "Revenu brut"), "50");
     await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
     expect(await within(dialog).findByText("Le brut ne peut pas être inférieur au montant reçu.")).toBeTruthy();
@@ -1465,6 +1475,26 @@ describe("fenêtre de saisie d'une opération", () => {
     await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect((await workspace()).transactions).toMatchObject([{ type: "dividende", amount: 68.6, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 }]);
+  });
+
+  it("coupon d'une obligation : le coupon prévu se reprend, brut, retenues et net crédité", async () => {
+    const inst = await rpc<{ id: string }>("institutions.upsert", { name: "Courtier fictif", kind: "courtier", tax: { withholds: true, withheldIncomeTax: 0.128, withheldSocial: 0.186 } });
+    const cto = (await rpc<{ id: string }>("accounts.upsert", { kind: "cto", name: "CTO fictif", institutionId: inst.id })).id;
+    // Coupon annuel qui tombe aujourd'hui (échéance dans trois ans, même jour), ligne achetée l'an dernier.
+    const today = todayIso();
+    const md = today.slice(5) === "02-29" ? "02-28" : today.slice(5);
+    const y = +today.slice(0, 4);
+    const bond = await rpc<{ id: string }>("assets.upsert", { kind: "obligation", name: "OAT fictive", priceSource: "modele", couponRate: 0.05, maturityDate: `${y + 3}-${md}`, bondKind: "etat", issuer: "République française" });
+    await rpc("transactions.upsert", { date: `${y - 1}-${md}`, type: "versement", accountId: cto, amount: 2000 });
+    await rpc("transactions.upsert", { date: `${y - 1}-${md}`, type: "achat", accountId: cto, assetId: bond.id, amount: 2000, quantity: 2000 });
+    const { dialog, onClose, user } = await openDialog({ accountId: cto, type: "interets", assetId: bond.id });
+    expect(within(dialog).getByText(/Coupon prévu le .* : 100,00\s€ brut, pour 2\s000,00\s€ de nominal\./)).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Reprendre ce coupon" }));
+    expect(label(dialog, "Revenu brut").value).toBe("100");
+    expect(label(dialog, "Montant crédité").value).toBe("68,6");
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect((await workspace()).transactions.find((t: { type: string }) => t.type === "interets")).toMatchObject({ amount: 68.6, gross: 100, withheldIncomeTax: 12.8, withheldSocial: 18.6 });
   });
 
   it("correction : un montant négatif est permis, et seulement pour une correction", async () => {

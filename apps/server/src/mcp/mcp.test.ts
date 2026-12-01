@@ -67,6 +67,14 @@ describe("lecture", () => {
     expect(missing.text).toContain("list_accounts");
   });
 
+  it("revenu avec détail fiscal : brut et retenues renvoyés avec le montant crédité", async () => {
+    await call("transactions.upsert", { date: "2026-02-01", type: "dividende", accountId: pea, assetId: etf, amount: 7, gross: 10, withheldIncomeTax: 1.28, withheldSocial: 1.72 });
+    const { tool } = await connect("read");
+    const [income, purchase] = (await tool("list_transactions", { accountId: pea })).json.transactions;
+    expect(income).toMatchObject({ amount: 7, gross: 10, withheldIncomeTax: 1.28, withheldSocial: 1.72, withheldForeign: 0 });
+    expect(purchase).not.toHaveProperty("gross");
+  });
+
   it("titres filtrés par ISIN, comparaison d'un relevé de situation", async () => {
     const { tool } = await connect("read");
     expect((await tool("list_assets", { query: "lu1681043599" })).json).toEqual([expect.objectContaining({ id: etf, isin: "LU1681043599" })]);

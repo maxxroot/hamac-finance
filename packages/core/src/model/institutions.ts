@@ -120,12 +120,6 @@ export const CROWD_INSTRUMENT_LABELS: Record<CrowdInstrument, string> = {
 
 export const NO_INSTITUTION_TAX: InstitutionTax = { report: false, withholds: null, withheldIncomeTax: null, withheldSocial: null, crowdInstrument: "prets" };
 
-/** Brut et retenues d'un revenu d'après des taux de retenue. */
-export function grossFromNet(net: number, rates: { incomeTax: number; social: number }): { gross: number; incomeTax: number; social: number } {
-  const gross = roundCents(net / (1 - rates.incomeTax - rates.social));
-  return { gross, incomeTax: roundCents(gross * rates.incomeTax), social: roundCents(gross * rates.social) };
-}
-
 /**
  * L'établissement prélève-t-il les impôts sur les revenus ? Le réglage de la fiche s'il existe ; sinon, pour une fiche
  * plus ancienne, ce que Hamac supposait : la case de la plateforme de crowdlending, rien pour une plateforme crypto

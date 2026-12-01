@@ -31,7 +31,7 @@ Route `/obligations`, module `obligations`. Le format `patrimoine` (`isRetiremen
 | Core | `packages/core/src/investments/bondIssuers.ts` | `SOVEREIGN_COUNTRIES` (193 États de l'ONU), `countryName`, `countryFromIsin`, `bondKindOf`, `sovereignCountry`, `isOat`, `sovereignDebtName`, `sovereignLabel`. |
 | Core | `packages/core/src/portfolio/engine.ts` | `bondTerms`, lots d'achat, remboursement à l'échéance, `valuePosition` (branche obligation), `BondInfo`, `maturedBonds`. |
 | Core | `packages/core/src/model/domain.ts` | `BondPlan`, `BondKind`, `BOND_KIND_LABELS`. |
-| Core | `packages/core/src/analysis/bonds/` | Statistiques de la page : `upcomingBondFlows`, `flowsWithin`, `flowsByYear`, `valueTrajectory`, `trajectoryByYear` (`_flows.ts`) ; `maturityLadder`, `bondBreakdown` (`_ladder.ts`) ; `couponCheck` (`_coupons.ts`) ; `realizedBondYield` (`_realized.ts`) ; `bondGain` (`_summary.ts`). |
+| Core | `packages/core/src/analysis/bonds/` | Statistiques de la page : `upcomingBondFlows`, `flowsWithin`, `flowsByYear`, `valueTrajectory`, `trajectoryByYear` (`_flows.ts`) ; `maturityLadder`, `bondBreakdown` (`_ladder.ts`) ; `couponCheck`, `couponWindow` (`_coupons.ts`) ; `expectedCoupon` (`_expectedCoupon.ts`, coupon prévu proposé à la saisie, voir [journal](../journal/technique.md)) ; `realizedBondYield` (`_realized.ts`) ; `bondGain` (`_summary.ts`). |
 | Core | `packages/core/src/tax/bondTax.ts` | `bondTaxes` : rendement après impôts et impôts à venir, coupons et remboursements séparés. |
 | API | `packages/api/src/investments/procedures.ts`, `packages/api/src/investments/inputs.ts` | `bondPlans.upsert` (`BondPlanInput`), `bondPlans.delete`. |
 | Backend | `packages/backend/src/handlers/investments.ts` | Handlers `bondPlans.*`. |
