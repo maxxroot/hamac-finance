@@ -78,10 +78,11 @@
   - quota : jamais plus de 95 % de la limite journalière (`safeLimit`), 8 requêtes par minute (attente sinon) ; jour compté en UTC ; compteur en mémoire par clé, repris de `marche.config.usage` ;
   - réponse 429 : quota considéré épuisé pour la journée ; 401 : clé refusée ; 400, 403, 404 : symbole mis de côté 24 heures ;
   - cotation dans une autre devise que celle du titre refusée ([devises](../devises/technique.md)) ; suffixe de place à la Yahoo (`.PA`, `.AS`…) converti en `mic_code` ;
-  - intervalle : `refreshIntervalMinutes(n) = max(base, min(1440, ceil(1440 × n / safeLimit)))`, où `n` est le nombre de titres de `marche.instruments` dont la chaîne contient Twelve Data ;
+  - intervalle : `refreshIntervalMinutes(n) = max(base, min(1440, ceil(1440 × n / safeLimit)))`, où `n` est le nombre d'instruments détenus (titres non archivés de tous les tenants, relevés par la boucle de l'instance, `refreshHeld`) dont la chaîne contient Twelve Data ; avant le premier passage de la boucle, ou si l'actualisation automatique est coupée, tous ceux de `marche.instruments` ;
   - exclu des historiques longs (`series`) et des adresses personnalisées.
 - **La clé ne sort jamais du serveur.** Elle vient de `MarketConfig`, jamais de la base. `SharedMarket.open` supprime une ancienne clé `twelveDataKey` de `marche.config`. `MarketSettings` n'en expose que `configured`. `exportDump` retire la clé `market.secrets` des réglages, `importDump` la supprime après restauration.
 - **Devise d'un titre** ([devises](../devises/technique.md)). Un titre hors euro ajoute sa devise à `instrumentKey`. Yahoo et Twelve Data refusent une cotation dans une autre devise que celle du titre, Yahoo convertissant les sous-unités (pence `GBp`…). justETF est interrogé dans la devise du titre ; Euronext ne sert qu'aux titres en euros. Les taux de change de la BCE vivent à côté des cours, dans `marche.fx_rates` (`FxStore`).
+- **Un tenant ne peut pas gêner les autres.** `instrumentKey` écarte un titre à l'ISIN invalide ou au symbole de plus de 40 caractères (sauvegarde retouchée) : il n'entre pas dans la base commune. Dans `refresh`, l'échec d'un instrument est journalisé sans interrompre les suivants. Les listes `IN (…)` construites à partir de tous les tenants passent par `inChunks` (`packages/backend/src/db/inChunks.ts`, paquets de 500), PostgreSQL refusant plus de 65 535 paramètres ; seuls des ISIN valides servent aux compositions.
 - **Pas de réseau depuis l'interface.** Tout passe par `packages/backend/src/market/` et le `Fetcher` injectable.
 
 ## Tests
@@ -95,7 +96,9 @@
 
 ## Limites connues
 
-- `marche.instruments` et `marche.quotes` ne sont jamais purgés. Un titre que plus personne ne détient reste compté dans `twelveDataCount`, ce qui peut ralentir l'intervalle d'actualisation (à vérifier en pratique).
+- `marche.instruments` et `marche.quotes` ne sont jamais purgés (les cours servent encore à l'historique des titres vendus). Un titre que plus personne ne détient ne compte plus dans `twelveDataCount`.
+- Le quota journalier de Twelve Data est commun : une personne qui détient des centaines de titres cotés ralentit le rythme pour tout le monde tant qu'elle les détient.
+- La restauration d'une sauvegarde ne vérifie pas les règles métier ligne par ligne ; seules les protections ci-dessus évitent qu'une donnée invalide atteigne la base commune.
 - L'interface affiche « utilisées / limite » avec la limite déclarée, alors que les appels s'arrêtent à 95 % de cette limite.
 - `mergePrices` ne départage qu'à date égale : après réduction au dernier point du mois, un cours manuel antérieur dans le mois cède la place à un cours automatique plus récent.
 - Les adresses personnalisées et le `PriceStatus` d'un tenant ne sont actualisés automatiquement que pendant que son backend est ouvert.

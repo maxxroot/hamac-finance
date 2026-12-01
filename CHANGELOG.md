@@ -12,6 +12,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Connexion : se connecter à son propre compte ne remet plus à zéro le compteur d'échecs de l'adresse, une adresse IPv6 compte pour tout son réseau, et un afflux de tentatives ne fige plus le reste de l'instance (réponse « Serveur occupé »).
 - Assistants (MCP) : chaque message d'un lot compte dans la limite de 120 par minute.
 - Requêtes de l'interface limitées à 1 Mio, sauf la restauration d'une sauvegarde et les imports en masse (32 Mio, deux à la fois).
+- Cours communs : un titre invalide venu d'une sauvegarde restaurée ne peut plus interrompre l'actualisation des cours de toute l'instance, et les titres que plus personne ne détient ne ralentissent plus le rythme d'actualisation.
 
 ## [0.5.0] - 2026-12-01
 

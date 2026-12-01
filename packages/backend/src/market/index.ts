@@ -21,6 +21,9 @@ export type MarketAsset = Pick<Asset, "kind" | "isin" | "symbol" | "priceSource"
 /** Adresse personnalisée : propre à la personne, jamais dans la base commune. */
 export const isPersonal = (a: MarketAsset): boolean => !!a.priceUrl && !!a.pricePath && (a.priceProvider == null || a.priceProvider === "url");
 
+/** Longueur maximale d'un symbole, comme à la saisie (`AssetInput`). */
+const MAX_SYMBOL = 40;
+
 /**
  * Identité d'un titre dans la base commune, ou null s'il n'y figure pas. L'ISIN seul ne suffit pas :
  * le symbole distingue les places de cotation et les devises. Un titre en devise porte sa devise dans la clé
@@ -28,6 +31,8 @@ export const isPersonal = (a: MarketAsset): boolean => !!a.priceUrl && !!a.price
  */
 export function instrumentKey(a: MarketAsset): string | null {
   if (a.priceSource !== "auto" || isPersonal(a) || a.priceProvider === "url" || a.kind === "obligation" || a.kind === "scpi" || (!a.isin && !a.symbol)) return null;
+  // Mêmes règles que la saisie : un titre invalide (sauvegarde retouchée) reste hors de la base commune.
+  if ((a.isin && !ISIN_RE.test(a.isin.toUpperCase())) || (a.symbol && a.symbol.length > MAX_SYMBOL)) return null;
   const currency = currencyOf(a);
   return [a.kind, (a.isin ?? "").toUpperCase(), (a.symbol ?? "").toUpperCase(), a.priceProvider ?? "auto", ...(currency === EUR ? [] : [currency])].join("|");
 }

@@ -1,5 +1,6 @@
 import type { CompositionInfo, CompositionIssuer, EtfHolding, Replication } from "@hamac/core";
 import type { RawDb } from "../../db/driver";
+import { inChunks } from "../../db/inChunks";
 import { fetchComposition, findComposition, looksSynthetic, type FetchedComposition } from "./composition";
 import type { Fetcher } from "../http";
 
@@ -110,7 +111,7 @@ export class CompositionStore {
 
   private async rows(isins: readonly string[]): Promise<Row[]> {
     if (!isins.length) return [];
-    return this.db.all<Row>(`SELECT ${INFO_COLUMNS} FROM marche.compositions WHERE isin IN (${isins.map(() => "?").join(", ")})`, isins);
+    return inChunks(isins, (part, marks) => this.db.all<Row>(`SELECT ${INFO_COLUMNS} FROM marche.compositions WHERE isin IN (${marks})`, part));
   }
 
   /** État de chaque composition ; un ISIN jamais demandé est « pending ». */
@@ -124,7 +125,7 @@ export class CompositionStore {
   async lines(isins: readonly string[]): Promise<Map<string, EtfHolding[]>> {
     const unique = [...new Set(isins)];
     if (!unique.length) return new Map();
-    const rows = await this.db.all<{ isin: string; lines: string }>(`SELECT isin, lines FROM marche.compositions WHERE lines IS NOT NULL AND isin IN (${unique.map(() => "?").join(", ")})`, unique);
+    const rows = await inChunks(unique, (part, marks) => this.db.all<{ isin: string; lines: string }>(`SELECT isin, lines FROM marche.compositions WHERE lines IS NOT NULL AND isin IN (${marks})`, part));
     return new Map(rows.map((r) => [r.isin, JSON.parse(r.lines) as EtfHolding[]]));
   }
 
@@ -275,7 +276,7 @@ export class CompositionStore {
   async links(isins: readonly string[]): Promise<Map<string, CompositionLink>> {
     const unique = [...new Set(isins)];
     if (!unique.length) return new Map();
-    const rows = await this.db.all<{ isin: string; proxy_isin: string; created_at: string }>(`SELECT isin, proxy_isin, created_at FROM marche.composition_links WHERE isin IN (${unique.map(() => "?").join(", ")})`, unique);
+    const rows = await inChunks(unique, (part, marks) => this.db.all<{ isin: string; proxy_isin: string; created_at: string }>(`SELECT isin, proxy_isin, created_at FROM marche.composition_links WHERE isin IN (${marks})`, part));
     return new Map(rows.map((r) => [r.isin, { isin: r.isin, proxyIsin: r.proxy_isin, createdAt: r.created_at }]));
   }
 
@@ -311,9 +312,9 @@ export class CompositionStore {
     const stale = await this.db.all<{ isin: string }>("SELECT isin FROM marche.compositions WHERE checked_at < ?", [limit]);
     const linked = new Set((await this.allLinks()).flatMap((l) => [l.isin, l.proxyIsin]));
     const drop = stale.map((r) => r.isin).filter((i) => !keep.has(i) && !linked.has(i));
-    for (let i = 0; i < drop.length; i += 500) {
-      const part = drop.slice(i, i + 500);
-      await this.db.run(`DELETE FROM marche.compositions WHERE isin IN (${part.map(() => "?").join(", ")})`, part);
-    }
+    await inChunks(drop, async (part, marks) => {
+      await this.db.run(`DELETE FROM marche.compositions WHERE isin IN (${marks})`, part);
+      return [];
+    });
   }
 }

@@ -393,10 +393,29 @@ describe("base de cours commune", () => {
     other.close();
   });
 
+  it("rythme d'actualisation : seuls comptent les instruments encore détenus", async () => {
+    const market = await testMarket(fakeFetcher([]), { twelveDataKey: "cle" });
+    const db = await testProvider().session();
+    for (let i = 0; i < 3; i++) await db.query(`INSERT INTO marche.instruments (key, kind, symbol) VALUES ('action||OLD${i}|auto', 'action', 'OLD${i}')`);
+    const state = await market.state();
+    // Avant le premier passage de la boucle : tous les instruments connus.
+    expect(await market.twelveDataCount(state)).toBe(3);
+    await market.refreshHeld([]);
+    expect(await market.twelveDataCount(state)).toBe(0);
+    await market.close();
+  });
+
   it("une adresse personnalisée reste propre à la personne", () => {
     const base = { kind: "etf", isin: "FR0011871128", symbol: null, priceSource: "auto", priceProvider: null, priceUrl: null, pricePath: null } as const;
     expect(instrumentKey(base)).toBe("etf|FR0011871128||auto");
     expect(instrumentKey({ ...base, symbol: "CW8.PA" })).not.toBe(instrumentKey({ ...base, symbol: "LCWD.L" }));
     expect(instrumentKey({ ...base, priceUrl: "https://a.fr/x", pricePath: "p" })).toBeNull();
+  });
+
+  it("un titre invalide (sauvegarde retouchée) reste hors de la base commune", () => {
+    const base = { kind: "etf", isin: "FR0011871128", symbol: null, priceSource: "auto", priceProvider: null, priceUrl: null, pricePath: null } as const;
+    expect(instrumentKey({ ...base, isin: "PAS-UN-ISIN" })).toBeNull();
+    expect(instrumentKey({ ...base, isin: null, symbol: "X".repeat(3000) })).toBeNull();
+    expect(instrumentKey({ ...base, isin: "fr0011871128" })).toBe("etf|FR0011871128||auto");
   });
 });

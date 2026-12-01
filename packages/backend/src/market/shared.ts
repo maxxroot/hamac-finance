@@ -1,10 +1,12 @@
 import { addMonths, NO_IRL_DATA, type IrlData, type PriceProvider } from "@hamac/core";
 import { fetchIrl } from "./sources/irl";
 import type { PgProvider, PgSession, RawDb } from "../db/driver";
+import { inChunks } from "../db/inChunks";
 import { rawFor, tenantNames } from "../db/postgres";
 import { assertPlausible } from "./plausible";
 import { normalizeOrder, twelveDataAssets, type MarketState } from "./config";
 import { MarketError } from "./http";
+import { ISIN_RE } from "./sources/openfigi";
 import { chainFor, defaultFetcher, fetchFrom, fetchLongHistory, instrumentKey, type Fetcher, type LongHistory, type MarketAsset, type ProviderSetting } from "./index";
 import { BASE_REFRESH_MINUTES, refreshIntervalMinutes, TD_DAILY_LIMIT, TwelveDataBudget, type TwelveDataUsage } from "./sources/twelvedata";
 import { COMPOSITION_TABLES, CompositionStore } from "./compositions/compositionStore";
@@ -81,6 +83,8 @@ export class SharedMarket {
   private seriesFailures = new Map<string, { at: number; message: string }>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
+  /** Instruments détenus (titres non archivés) de toute l'instance, relevés par la boucle ; null avant son premier passage. */
+  private held: MarketAsset[] | null = null;
   /** Compositions des ETF et liens vers un ETF physique équivalent. */
   readonly compositions: CompositionStore;
   /** Taux de change de la BCE des devises des titres. */
@@ -167,25 +171,31 @@ export class SharedMarket {
     return refreshIntervalMinutes(assets, this.config.refreshMinutes, this.dailyLimit);
   }
 
-  /** Titres connus de l'instance pouvant solliciter Twelve Data : sert à calculer le rythme d'actualisation. */
+  /**
+   * Titres détenus pouvant solliciter Twelve Data : sert à calculer le rythme d'actualisation. Un instrument que
+   * plus personne ne détient ne compte plus, sinon des titres créés puis supprimés ralentiraient l'instance pour toujours.
+   */
   async twelveDataCount(state: MarketState): Promise<number> {
+    if (this.held) return twelveDataAssets(this.held, state);
+    // Sans boucle d'instance (actualisation automatique coupée) : tous les instruments connus, faute de mieux.
     const rows = await this.db.all<Row>(`SELECT ${COLUMNS} FROM marche.instruments`);
     return twelveDataAssets(rows.map(asAsset), state);
   }
 
   async instruments(keys: readonly string[]): Promise<Map<string, Instrument>> {
     if (!keys.length) return new Map();
-    const rows = await this.db.all<Row>(`SELECT ${COLUMNS} FROM marche.instruments WHERE key IN (${keys.map(() => "?").join(", ")})`, keys);
+    const rows = await inChunks(keys, (part, marks) => this.db.all<Row>(`SELECT ${COLUMNS} FROM marche.instruments WHERE key IN (${marks})`, part));
     return new Map(rows.map((r) => [r.key, toInstrument(r)]));
   }
 
   /** Dernier cours de chaque mois, et tous les jours pour la crypto (plus-values à la date de vente). */
   async quotes(keys: readonly string[]): Promise<Array<{ key: string; date: string; price: number; source: string }>> {
     if (!keys.length) return [];
-    const list = keys.map(() => "?").join(", ");
-    return this.db.all(
-      `SELECT key, date, price, source FROM marche.quotes WHERE key IN (${list}) AND (key LIKE 'crypto|%' OR (key, date) IN (SELECT key, MAX(date) FROM marche.quotes WHERE key IN (${list}) GROUP BY key, substr(date, 1, 7)))`,
-      [...keys, ...keys],
+    return inChunks(keys, (part, marks) =>
+      this.db.all<{ key: string; date: string; price: number; source: string }>(
+        `SELECT key, date, price, source FROM marche.quotes WHERE key IN (${marks}) AND (key LIKE 'crypto|%' OR (key, date) IN (SELECT key, MAX(date) FROM marche.quotes WHERE key IN (${marks}) GROUP BY key, substr(date, 1, 7)))`,
+        [...part, ...part],
+      ),
     );
   }
 
@@ -201,7 +211,12 @@ export class SharedMarket {
         run = this.refreshOne(key, asset, state, budget).finally(() => this.inFlight.delete(key));
         this.inFlight.set(key, run);
       }
-      if (await run) updated.add(key);
+      // Un titre en échec (donnée invalide, base) ne doit pas priver les suivants de leurs cours.
+      try {
+        if (await run) updated.add(key);
+      } catch (err) {
+        console.error(`[hamac] cours de ${key.slice(0, 80)} :`, (err as Error).message);
+      }
     }
     if (budget) await this.write("usage", budget.usage);
     return updated;
@@ -347,7 +362,7 @@ export class SharedMarket {
       const rows = await this.db.all<{ isin: string | null; choice: string | null }>(
         `SELECT isin, ${hasChoice ? "composition_isin" : "NULL"} AS choice FROM "${schema}".assets WHERE NOT archived AND kind = 'etf'`,
       );
-      for (const r of rows) for (const i of [r.isin, r.choice]) if (i) out.add(i);
+      for (const r of rows) for (const i of [r.isin, r.choice]) if (i && ISIN_RE.test(i)) out.add(i);
     }
     // Les équivalents des liens communs servent aux ETF qui y renvoient.
     for (const [, link] of await this.compositions.links([...out])) out.add(link.proxyIsin);
@@ -361,11 +376,18 @@ export class SharedMarket {
     await this.compositions.prune(new Set(isins));
   }
 
+  /** Cours de tous les titres détenus de l'instance ; retient ces instruments pour le rythme (twelveDataCount). */
+  async refreshHeld(tenantIds: readonly string[]): Promise<void> {
+    const assets = await this.collect(tenantIds);
+    this.held = [...new Map(assets.flatMap((a) => { const key = instrumentKey(a); return key ? [[key, a] as const] : []; })).values()];
+    await this.refresh(assets);
+  }
+
   /** Boucle d'actualisation de l'instance, au rythme imposé par le quota des sources. */
   start(listTenants: () => Promise<string[]>): void {
     const tick = async () => {
       try {
-        await this.refresh(await this.collect(await listTenants()));
+        await this.refreshHeld(await listTenants());
       } catch (err) {
         console.error("[hamac] actualisation des cours :", err);
       }
