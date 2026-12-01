@@ -6,6 +6,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.5.1] - 2026-12-01
+
+Correctifs de sécurité issus de l'[audit du 1er décembre 2026](docs/audits/2026-12-01-securite.md) : un utilisateur de l'instance ne peut plus la figer ni gêner l'actualisation des cours des autres. Aucune faille ne permettait de lire les données d'un autre compte.
+
+Aucune migration ni aucun réglage `.env` : la mise à jour se fait comme d'habitude.
+
 ### Sécurité
 
 - Import de relevés par un assistant (MCP) : un fichier OFX piégé ne peut plus bloquer le serveur pendant de longues minutes. Un fichier CSV trop long ou trop large est refusé avant d'être lu, la taille maximale d'un fichier passe à 2 millions de caractères, et deux applications simultanées du même aperçu n'importent plus les opérations deux fois.
@@ -168,7 +174,8 @@ Première version publique : une application web auto-hébergée, avec PostgreSQ
 
 - L'application de bureau (Electron) : seule la version web est maintenue. La dernière version de bureau reste disponible au tag `derniere-version-desktop`.
 
-[Non publié]: https://github.com/maxxroot/hamac-finance/compare/v0.5.0...HEAD
+[Non publié]: https://github.com/maxxroot/hamac-finance/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/maxxroot/hamac-finance/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/maxxroot/hamac-finance/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/maxxroot/hamac-finance/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/maxxroot/hamac-finance/compare/v0.3.1...v0.4.0
