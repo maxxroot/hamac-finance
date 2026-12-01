@@ -5,11 +5,14 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { LARGE_INPUT_PROCEDURES } from "@hamac/api";
 import { createBackend, SharedMarket, type Backend, type MarketConfig, type PgProvider } from "@hamac/backend";
 import { CHALLENGE_MAX_TRIES, ChallengeStore, TwoFactor } from "../auth/twoFactor";
 import { KEY_FILE, loadTwoFactorKey } from "../auth/twoFactorKey";
+import { PasswordBusyError } from "../auth/password";
 import { sameSecret, UserStore, type User } from "../auth/users";
 import { mountMcpRoutes } from "./mcpRoutes";
+import { networkKey, RateLimiter } from "./rateLimiter";
 
 export type SignupMode = "invite" | "open" | "closed";
 
@@ -50,6 +53,8 @@ const SECURE_COOKIE = "__Host-hamac_session";
 const HTTPS_ONLY = "Connexion refusée : ouvrez Hamac en HTTPS.";
 const IDLE_MS = 15 * 60_000;
 const MIN_PASSWORD = 10;
+/** Longueur maximale d'une adresse e-mail (RFC 5321). */
+const MAX_EMAIL = 254;
 
 /** Forme minimale d'une adresse e-mail : un seul « @ », aucun espace, un point à l'intérieur du domaine.
  *  Écrit sans expression régulière pour rester linéaire quelle que soit la saisie. */
@@ -60,8 +65,12 @@ export function isEmail(value: string): boolean {
 }
 /** Sans session, rien ne justifie un corps volumineux. */
 const MAX_AUTH_BODY = 16 * 1024;
-/** Assez pour restaurer une sauvegarde complète. */
-const MAX_RPC_BODY = 32 * 1024 * 1024;
+/** Toute procédure ordinaire tient largement dans cette taille. */
+const MAX_RPC_BODY = 1024 * 1024;
+/** Assez pour restaurer une sauvegarde complète ; réservé à LARGE_INPUT_PROCEDURES. */
+const MAX_LARGE_RPC_BODY = 32 * 1024 * 1024;
+/** Requêtes volumineuses traitées en même temps, pour toute l'instance : chacune peut occuper des dizaines de Mio. */
+const MAX_LARGE_RPC_RUNNING = 2;
 
 /** Un backend par tenant, avec sa propre connexion, ouvert à la demande et refermé après inactivité. */
 class BackendPool {
@@ -119,30 +128,6 @@ class BackendPool {
   }
 }
 
-/** Limite les tentatives de connexion / inscription par adresse IP. */
-class RateLimiter {
-  private hits = new Map<string, { n: number; reset: number }>();
-  constructor(
-    private max: number,
-    private windowMs: number,
-  ) {}
-  /** Une connexion réussie remet le compteur à zéro. */
-  reset(key: string): void {
-    this.hits.delete(key);
-  }
-  allow(key: string): boolean {
-    const now = Date.now();
-    if (this.hits.size > 5000) for (const [k, v] of this.hits) if (v.reset < now) this.hits.delete(k);
-    const h = this.hits.get(key);
-    if (!h || h.reset < now) {
-      this.hits.set(key, { n: 1, reset: now + this.windowMs });
-      return true;
-    }
-    h.n++;
-    return h.n <= this.max;
-  }
-}
-
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -166,7 +151,11 @@ export async function createApp(cfg: ServerConfig) {
   if (!cfg.setupCode && (await users.count()) === 0) console.log(`[hamac] Instance neuve. Code d'installation du compte administrateur : ${setupCode}`);
   let installing = false;
   const limiter = new RateLimiter(10, 15 * 60_000);
-  // Par compte visé : freine une attaque répartie sur plusieurs adresses.
+  // Connexion : échecs par adresse et par compte visé (ce dernier freine une attaque répartie sur plusieurs adresses).
+  // Une connexion réussie ne remet pas le compteur de l'adresse à zéro : sinon, un compte valide permettrait
+  // d'enchaîner les essais sans fin. Toutes les tentatives, réussies ou non, ont aussi leur plafond par adresse.
+  const loginFailures = new RateLimiter(10, 15 * 60_000);
+  const loginAttempts = new RateLimiter(30, 15 * 60_000);
   const accountLimiter = new RateLimiter(20, 15 * 60_000);
   // Propre aux codes et jamais remis à zéro par le mot de passe : connaître celui-ci ne donne pas d'essais illimités.
   const codeLimiter = new RateLimiter(10, 15 * 60_000);
@@ -206,14 +195,15 @@ export async function createApp(cfg: ServerConfig) {
     );
   });
 
-  /** Adresse du client : l'en-tête n'est cru que derrière un proxy de confiance, dont on lit l'entrée ajoutée en dernier. */
+  /** Adresse du client pour les compteurs : l'en-tête n'est cru que derrière un proxy de confiance, dont on lit l'entrée
+   *  ajoutée en dernier. En IPv6, le réseau /64 entier (voir networkKey). */
   const ip = (c: Context): string => {
     if (cfg.trustProxy) {
       const forwarded = c.req.header("x-forwarded-for")?.split(",").map((h) => h.trim()).filter(Boolean).at(-1) ?? c.req.header("x-real-ip");
-      if (forwarded) return forwarded;
+      if (forwarded) return networkKey(forwarded);
     }
     try {
-      return getConnInfo(c).remote.address ?? "local";
+      return networkKey(getConnInfo(c).remote.address ?? "local");
     } catch {
       return "local";
     }
@@ -227,6 +217,7 @@ export async function createApp(cfg: ServerConfig) {
     setCookie(c, cookieName(c), token, { httpOnly: true, sameSite: "Strict", secure: isHttps(c), path: "/", expires: expiresAt });
   };
   const TOO_MANY = "Trop de tentatives : réessayez dans 15 minutes.";
+  const WRONG_LOGIN = "E-mail ou mot de passe incorrect.";
   const CHALLENGE_ENDED = "Cette étape a expiré : saisissez de nouveau votre mot de passe.";
   /** Ni la clé ni aucun secret dans la réponse ou le journal : seulement de quoi comprendre et agir. */
   const twoFactorUnavailable = (c: Context, userId: string) => {
@@ -244,8 +235,22 @@ export async function createApp(cfg: ServerConfig) {
   });
 
   const TOO_LARGE = "Requête trop volumineuse.";
+  const BUSY = "Serveur occupé : réessayez dans quelques secondes.";
   app.use("/api/auth/*", bodyLimit({ maxSize: MAX_AUTH_BODY, onError: (c) => c.json({ error: TOO_LARGE }, 413) }));
-  app.use("/api/rpc/*", bodyLimit({ maxSize: MAX_RPC_BODY, onError: (c) => c.json({ ok: false, error: { code: "VALIDATION", message: TOO_LARGE } }, 413) }));
+  const rpcTooLarge = (c: Context) => c.json({ ok: false, error: { code: "VALIDATION", message: TOO_LARGE } }, 413);
+  const smallRpcBody = bodyLimit({ maxSize: MAX_RPC_BODY, onError: rpcTooLarge });
+  const largeRpcBody = bodyLimit({ maxSize: MAX_LARGE_RPC_BODY, onError: rpcTooLarge });
+  let largeRpcRunning = 0;
+  app.use("/api/rpc/:name", async (c, next) => {
+    if (!(LARGE_INPUT_PROCEDURES as ReadonlySet<string>).has(c.req.param("name"))) return smallRpcBody(c, next);
+    if (largeRpcRunning >= MAX_LARGE_RPC_RUNNING) return c.json({ ok: false, error: { code: "CONFLICT", message: BUSY } }, 503);
+    largeRpcRunning++;
+    try {
+      return await largeRpcBody(c, next);
+    } finally {
+      largeRpcRunning--;
+    }
+  });
 
   app.get("/api/auth/config", async (c) => c.json({ signup: cfg.signup, firstUser: (await users.count()) === 0 }));
 
@@ -256,20 +261,27 @@ export async function createApp(cfg: ServerConfig) {
 
   app.post("/api/auth/login", async (c) => {
     if (!csrfOk(c)) return c.json({ error: "Requête refusée." }, 403);
-    if (!limiter.allow(`login:${ip(c)}`)) return c.json({ error: "Trop de tentatives : réessayez dans 15 minutes." }, 429);
-    const body = (await c.req.json().catch(() => ({}))) as { email?: string; password?: string };
-    const found = body.email ? await users.findByEmail(body.email) : null;
-    const accountKey = `login:${(body.email ?? "").trim().toLowerCase()}`;
-    if (!accountLimiter.allow(accountKey)) return c.json({ error: "Trop de tentatives : réessayez dans 15 minutes." }, 429);
+    const where = `login:${ip(c)}`;
+    if (!loginAttempts.allow(where) || loginFailures.blocked(where)) return c.json({ error: TOO_MANY }, 429);
+    const body = (await c.req.json().catch(() => ({}))) as { email?: unknown; password?: unknown };
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!email || email.length > MAX_EMAIL) return c.json({ error: WRONG_LOGIN }, 401);
+    const accountKey = `login:${email}`;
+    if (accountLimiter.blocked(accountKey)) return c.json({ error: TOO_MANY }, 429);
+    const found = await users.findByEmail(email);
     // Même réponse et même coût que l'e-mail existe ou non.
-    const ok = await users.checkPassword(found, body.password ?? "");
-    if (!found || !ok) return c.json({ error: "E-mail ou mot de passe incorrect." }, 401);
+    const ok = await users.checkPassword(found, password);
+    if (!found || !ok) {
+      loginFailures.hit(where);
+      accountLimiter.hit(accountKey);
+      return c.json({ error: WRONG_LOGIN }, 401);
+    }
     if (await twoFactor.isEnabled(found.id)) {
       if (!(await twoFactor.canVerify(found.id))) return twoFactorUnavailable(c, found.id);
       // Pas de session, et les compteurs restent : ils ne repartent de zéro qu'une fois le code accepté.
       return c.json({ twoFactor: true, challenge: challenges.create(found.id, found.passwordHash) });
     }
-    limiter.reset(`login:${ip(c)}`);
     accountLimiter.reset(accountKey);
     await startSession(c, found);
     return c.json({ email: found.email });
@@ -299,8 +311,7 @@ export async function createApp(cfg: ServerConfig) {
     challenges.remove(token);
     codeLimiter.reset(user.id);
     limiter.reset(`code:${ip(c)}`);
-    limiter.reset(`login:${ip(c)}`);
-    accountLimiter.reset(`login:${user.email}`);
+    accountLimiter.reset(`login:${user.email.toLowerCase()}`);
     await startSession(c, user);
     return c.json({ email: user.email });
   });
@@ -440,6 +451,13 @@ export async function createApp(cfg: ServerConfig) {
   });
 
   app.all("/api/*", (c) => c.json({ error: "Introuvable" }, 404));
+
+  // Trop de calculs d'empreinte en attente (afflux de connexions) : refus net, sans figer le reste.
+  app.onError((err, c) => {
+    if (err instanceof PasswordBusyError) return c.json({ error: BUSY }, 503);
+    console.error("[hamac] Erreur inattendue :", err);
+    return c.json({ error: "Erreur interne du serveur." }, 500);
+  });
 
   // Interface : fichiers statiques, et index.html pour le reste (routeur par hash).
   if (cfg.staticDir) {

@@ -125,6 +125,17 @@ describe("/api/mcp", () => {
     expect(toolNames(await mcp(s, token)("tools/list"))).toEqual(expect.arrayContaining(["prepare_import", "apply_import", "undo_import"]));
   });
 
+  it("un lot JSON-RPC compte chacun de ses messages dans la limite par minute ; JSON invalide refusé", async () => {
+    const s = await server();
+    const a = await account(s, "a@exemple.fr");
+    const { token } = (await a.req("POST", "/api/auth/tokens", { name: "Claude", scope: "read", days: 30, password: PASSWORD })).json;
+    const post = (body: string) => s.app.request("/api/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` }, body });
+    const batch = JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ jsonrpc: "2.0", id: i + 1, method: "ping" })));
+    expect((await post(batch)).status).toBe(200);
+    expect((await post(batch)).status).toBe(429);
+    expect((await post("{pas du json")).status).toBe(400);
+  });
+
   it("autre origine refusée ; seule la méthode POST est acceptée", async () => {
     const s = await server();
     const a = await account(s, "a@exemple.fr");

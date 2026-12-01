@@ -9,6 +9,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 ### Sécurité
 
 - Import de relevés par un assistant (MCP) : un fichier OFX piégé ne peut plus bloquer le serveur pendant de longues minutes. Un fichier CSV trop long ou trop large est refusé avant d'être lu, la taille maximale d'un fichier passe à 2 millions de caractères, et deux applications simultanées du même aperçu n'importent plus les opérations deux fois.
+- Connexion : se connecter à son propre compte ne remet plus à zéro le compteur d'échecs de l'adresse, une adresse IPv6 compte pour tout son réseau, et un afflux de tentatives ne fige plus le reste de l'instance (réponse « Serveur occupé »).
+- Assistants (MCP) : chaque message d'un lot compte dans la limite de 120 par minute.
+- Requêtes de l'interface limitées à 1 Mio, sauf la restauration d'une sauvegarde et les imports en masse (32 Mio, deux à la fois).
 
 ## [0.5.0] - 2026-12-01
 

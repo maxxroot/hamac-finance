@@ -6,14 +6,14 @@ export const MAX_MCP_BODY = 8 * 1024 * 1024;
 
 /**
  * Une requête MCP, sans état (décision 0009) : un serveur et un transport par requête, réponse JSON.
- * L'authentification et les limites sont faites avant, dans `http/app.ts`.
+ * L'authentification, les limites et la lecture du corps (`parsedBody`) sont faites avant, dans `http/mcpRoutes.ts`.
  */
-export async function handleMcpRequest(request: Request, ctx: McpContext): Promise<Response> {
+export async function handleMcpRequest(request: Request, ctx: McpContext, parsedBody: unknown): Promise<Response> {
   const server = createMcpServer(ctx);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true, maxRequestBodySize: MAX_MCP_BODY });
   await server.connect(transport);
   try {
-    return await transport.handleRequest(request);
+    return await transport.handleRequest(request, { parsedBody });
   } finally {
     void server.close().catch(() => undefined);
   }

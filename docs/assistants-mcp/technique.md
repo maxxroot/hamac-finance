@@ -29,7 +29,7 @@
 | server, mcp | `apps/server/src/mcp/tools/tax/_statement.ts` | `prepare_tax_statement`, `apply_tax_statement` (`taxStatements.save`). |
 | server, mcp | `apps/server/src/mcp/tools/imports/` | `prepare_import`, `apply_import`, `undo_import` (`index.ts`) ; lecture des lignes et des fichiers, avec leurs plafonds (`_read.ts`). |
 | server, mcp | `apps/server/src/mcp/tools/deletions.ts` | `prepare_deletion`, `apply_deletion` et la table des objets supprimables (`KINDS`). |
-| server, http | `apps/server/src/http/mcpRoutes.ts` | Routes `/api/auth/tokens` et `/api/mcp` : jeton Bearer, contrôle de l'origine, 120 requêtes par minute et par jeton. |
+| server, http | `apps/server/src/http/mcpRoutes.ts` | Routes `/api/auth/tokens` et `/api/mcp` : jeton Bearer, contrôle de l'origine, corps de 8 Mio au plus lu après le jeton, 120 messages par minute et par jeton (chaque message d'un lot JSON-RPC compte). |
 | server, http | `apps/server/src/http/app.ts` | `ServerConfig.mcp`, montage des routes avant le `404` de `/api/*`. |
 | server | `apps/server/src/main.ts` | `HAMAC_MCP=0` → `mcp: false`. |
 | core, import | `packages/core/src/imports/statementImport.ts` | `StatementLine.type` et `StatementLine.assetId` : type et titre imposés par l'appelant. |
@@ -105,5 +105,5 @@ Jeton : `hamac_` puis 32 octets aléatoires en base64url (43 caractères). La ta
 - Les confirmations de suppression sont en mémoire, comme les aperçus. Une suppression ne s'annule pas : seule une sauvegarde permet de revenir en arrière.
 - La version des données est en mémoire du backend du tenant : une écriture faite par un autre processus serveur ne serait pas vue (Hamac n'en lance qu'un). L'actualisation des cours en tâche de fond ne la change pas.
 - Pas encore d'outils pour l'immobilier, la gestion locative, les crédits, les autres biens, les obligations suivies par plan, le crowdlending, les objectifs, ni pour la fiscalité locative (tranches C et D de la section 3 de la proposition). Les paramètres fiscaux et du plan ne se modifient pas depuis l'assistant.
-- Le plafond de 120 requêtes par minute est en mémoire, par jeton.
+- Le plafond de 120 messages par minute est en mémoire, par jeton.
 - Plafonds de `prepare_import` avec `file` (`tools/imports/_read.ts`) : 2 millions de caractères ; pour un CSV, 2 100 lignes (2 000 opérations et un préambule), comptées avant l'analyse, et 100 colonnes ; libellés tronqués à 500 caractères. Le découpage des blocs OFX se fait en un seul passage (`packages/core/src/imports/ofx.ts`) : un fichier piégé ne bloque pas le serveur.

@@ -8,7 +8,8 @@
 |---|---|---|
 | server | `apps/server/src/http/app.ts` | Hono : en-têtes de sécurité et CSP, HTTPS obligatoire hors machine locale, limites de taille, routes `/api/auth/*`, `/api/rpc/:name`, limiteurs de tentatives, `BackendPool`, fichiers statiques. |
 | server | `apps/server/src/auth/users.ts` | `UserStore` : schéma `comptes`, comptes, sessions, invitations, lignes de double authentification, `sameSecret`. |
-| server | `apps/server/src/auth/password.ts` | `PasswordHasher` : Argon2id (hash-wasm), format PHC, conversion des anciennes empreintes scrypt. |
+| server | `apps/server/src/auth/password.ts` | `PasswordHasher` : Argon2id (hash-wasm), format PHC, conversion des anciennes empreintes scrypt ; un calcul à la fois, file d'attente bornée (`PasswordBusyError` au-delà). |
+| server | `apps/server/src/http/rateLimiter.ts` | `RateLimiter` (compteurs par clé, mémoire bornée) et `networkKey` (une adresse IPv6 compte pour son réseau /64). |
 | server | `apps/server/src/auth/totp.ts` | TOTP (RFC 6238) et HOTP (RFC 4226), base32, `matchTotp`, `otpauthUri`. |
 | server | `apps/server/src/auth/twoFactor.ts` | `TwoFactor` (activation, vérification, codes de secours) et `ChallengeStore` (étape entre mot de passe et code). |
 | server | `apps/server/src/auth/twoFactorKey.ts` | `loadTwoFactorKey`, `parseKey`, `SecretBox` (AES-256-GCM, HMAC des codes de secours). |
@@ -79,6 +80,7 @@ Toutes les routes POST exigent l'en-tête `X-Hamac: 1`, sauf `/api/mcp`, qui ne 
 **Mots de passe et sessions**
 
 - Argon2id, paramètres OWASP : 46 Mio (`memorySize: 47104`), 1 passe, 1 fil, sel de 16 octets, empreinte de 32 octets, format PHC. Une empreinte aux anciens paramètres ou en scrypt est recalculée à la connexion suivante.
+- Un calcul Argon2id occupe le fil principal (environ 40 ms) : un seul à la fois, avec une pause entre deux pour laisser passer les autres requêtes, et au plus 16 en attente. Au-delà, `PasswordBusyError` donne une réponse 503 « Serveur occupé » (`app.onError`) : un afflux de connexions ralentit les connexions sans figer l'instance.
 - `checkPassword` vérifie une empreinte leurre quand le compte n'existe pas : même réponse, même coût.
 - Jeton de session : 32 octets aléatoires ; seule l'empreinte SHA-256 est stockée. Cookie `hamac_session`, ou `__Host-hamac_session` en HTTPS ; `HttpOnly`, `SameSite=Strict`, `Secure` en HTTPS, `Path=/`, expiration à `HAMAC_SESSION_DAYS`.
 - Changer de mot de passe (interface ou `cli.mjs password`) supprime toutes les sessions du compte ; l'interface en rouvre une pour l'appareil courant.
@@ -86,8 +88,10 @@ Toutes les routes POST exigent l'en-tête `X-Hamac: 1`, sauf `/api/mcp`, qui ne 
 
 **Limitation des tentatives** (`RateLimiter`, fenêtre de 15 minutes, en mémoire)
 
-- 10 par adresse IP pour `login`, `code`, `signup` ; 10 par compte pour `password` et `2fa` ; 20 par e-mail visé pour `login` ; 10 par compte pour les codes (`codeLimiter`, jamais remis à zéro par le mot de passe).
-- L'adresse IP vient de `X-Forwarded-For` (dernière entrée) seulement si `HAMAC_TRUST_PROXY=1`.
+- Connexion : 10 échecs par adresse (`loginFailures`) et 20 échecs par e-mail visé (`accountLimiter`) ; 30 tentatives par adresse, réussies ou non (`loginAttempts`). Une connexion réussie remet à zéro le compteur du compte, jamais celui de l'adresse : sinon, avec un compte valide, on enchaînerait les essais sans fin (9 échecs, 1 connexion, et ainsi de suite). Une adresse e-mail de plus de 254 caractères ou d'un autre type que texte est refusée sans calcul.
+- 10 par adresse pour `code` et `signup` ; 10 par compte pour `password` et `2fa` ; 10 par compte pour les codes (`codeLimiter`, jamais remis à zéro par le mot de passe).
+- L'adresse vient de `X-Forwarded-For` (dernière entrée) seulement si `HAMAC_TRUST_PROXY=1`. Une adresse IPv6 compte pour tout son réseau /64, qu'un abonné reçoit en entier ; une IPv4 encapsulée (`::ffff:a.b.c.d`) redevient IPv4.
+- Mémoire bornée : au plus 50 000 clés par compteur, les plus anciennes partant d'abord, en temps constant.
 - Défi de double authentification (`ChallengeStore`, en mémoire) : un par compte, 5 minutes, 5 essais ; changer de mot de passe l'annule.
 
 **Double authentification**
@@ -109,7 +113,7 @@ Toutes les routes POST exigent l'en-tête `X-Hamac: 1`, sauf `/api/mcp`, qui ne 
 
 - Anti-CSRF : toute route POST exige `X-Hamac: 1`, en plus du cookie `SameSite=Strict`. Sans lui, réponse 403.
 - HTTPS : hors `localhost`, `127.0.0.1` et `[::1]`, toute route `/api/*` sauf `/api/auth/config` est refusée en HTTP simple (403), sauf `HAMAC_ALLOW_HTTP=1`. HTTPS est reconnu par `HAMAC_SECURE=1`, par `X-Forwarded-Proto` (dernière entrée) si `HAMAC_TRUST_PROXY=1`, ou par le protocole de la requête.
-- Taille des corps : 16 Kio pour `/api/auth/*`, 32 Mio pour `/api/rpc/*`.
+- Taille des corps : 16 Kio pour `/api/auth/*` ; 1 Mio pour `/api/rpc/*`, sauf les procédures de `LARGE_INPUT_PROCEDURES` (`packages/api/src/transport.ts` : restauration d'une sauvegarde, imports en masse, fichier de composition), qui ont droit à 32 Mio, deux à la fois au plus pour toute l'instance (503 « Serveur occupé » au-delà).
 - En-têtes sur toutes les réponses : `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy` et `Cross-Origin-Resource-Policy: same-origin`, `Permissions-Policy` (caméra, micro, géolocalisation, paiement désactivés), `Strict-Transport-Security: max-age=31536000` en HTTPS (sans sous-domaines), `Cache-Control: no-store` sur `/api/`.
 - CSP du serveur : `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://data.geopf.fr; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'`. La CSP de `packages/ui/index.html` est la même, sans `frame-ancestors` (sans effet dans une balise `meta`) et avec `ws://localhost:5173` pour le serveur de développement.
 - Les journaux et les réponses ne contiennent ni la clé de double authentification ni le secret TOTP d'un compte (sauf la réponse de `/api/auth/2fa/setup`, qui le renvoie une fois pour l'application). Le code d'installation, lui, est écrit dans les journaux à dessein.

@@ -140,6 +140,22 @@ describe("serveur web", () => {
     expect((await login(client(s, "8.8.8.8"), "b@exemple.fr")).status).toBe(401);
   });
 
+  it("se connecter à son propre compte ne remet pas à zéro les échecs de l'adresse", async () => {
+    const s = await server("open", true);
+    expect((await client(s, "1.0.0.1").req("POST", "/api/auth/signup", { email: "moi@exemple.fr", password: "motdepasse-long" })).status).toBeLessThan(300);
+    const attacker = client(s, "6.6.6.6");
+    for (let i = 0; i < 9; i++) expect((await login(attacker, `x${i}@exemple.fr`)).status).toBe(401);
+    expect((await login(attacker, "moi@exemple.fr", "motdepasse-long")).status).toBe(200);
+    expect((await login(attacker, "x9@exemple.fr")).status).toBe(401);
+    expect((await login(attacker, "x10@exemple.fr")).status).toBe(429);
+  }, 30_000);
+
+  it("adresse e-mail démesurée ou d'un autre type : refusée sans calcul ni erreur", async () => {
+    const s = await server("open", true);
+    expect((await login(client(s), "a".repeat(10_000))).status).toBe(401);
+    expect((await client(s).req("POST", "/api/auth/login", { email: 1, password: {} })).status).toBe(401);
+  });
+
   it("un même compte visé depuis 20 adresses est bloqué ; une connexion réussie remet à zéro", async () => {
     const s = await server("open", true);
     expect((await client(s, "1.0.0.1").req("POST", "/api/auth/signup", { email: "cible@exemple.fr", password: "motdepasse-long" })).status).toBeLessThan(300);
@@ -213,6 +229,10 @@ describe("serveur web", () => {
     expect((await s.app.request("/api/auth/login", { method: "POST", headers, body: big })).status).not.toBe(200);
     const rpc = await s.app.request("/api/rpc/workspace.load", { method: "POST", headers: { ...headers, "content-length": String(40 * 1024 * 1024) }, body: "null" });
     expect(rpc.status).toBe(413);
+    // 1 Mio pour une procédure ordinaire ; la restauration d'une sauvegarde a droit à plus.
+    const twoMiB = { method: "POST", headers: { ...headers, "content-length": String(2 * 1024 * 1024) }, body: "null" };
+    expect((await s.app.request("/api/rpc/accounts.upsert", twoMiB)).status).toBe(413);
+    expect((await s.app.request("/api/rpc/data.import", twoMiB)).status).toBe(401);
   });
 
   it("deux inscriptions simultanées ne peuvent pas partager une invitation", async () => {

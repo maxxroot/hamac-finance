@@ -1,6 +1,6 @@
 import { randomBytes, scryptSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { PasswordHasher } from "./password";
+import { PasswordBusyError, PasswordHasher } from "./password";
 
 const light = { memorySize: 64, iterations: 1, parallelism: 1 };
 
@@ -19,6 +19,15 @@ describe("mots de passe", () => {
     const stored = "$argon2id$v=19$m=64,t=1,p=1$c29tZXNhbHQ$cpx6VEQbwTVZvcpxNIxOVUWZ5xnAipUmAe1cg2GMG70";
     expect(await new PasswordHasher(light).verify("password", stored)).toEqual({ ok: true, outdated: false });
     expect((await new PasswordHasher(light).verify("Password", stored)).ok).toBe(false);
+  });
+
+  it("un calcul à la fois, file d'attente bornée : l'excédent est refusé, puis tout repart", async () => {
+    const hasher = new PasswordHasher(light);
+    const results = await Promise.allSettled(Array.from({ length: 30 }, () => hasher.hash("x")));
+    const refused = results.filter((r) => r.status === "rejected");
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(17);
+    expect(refused.every((r) => r.status === "rejected" && r.reason instanceof PasswordBusyError)).toBe(true);
+    expect(await hasher.hash("x")).toMatch(/^\$argon2id\$/);
   });
 
   it("signale une empreinte dont les paramètres ont changé", async () => {

@@ -17,8 +17,41 @@ const LEGACY_SCRYPT = { N: 16384, r: 8, p: 1 } as const;
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64").replace(/={1,2}$/, "");
 
+/** Trop de calculs d'empreinte en attente : le serveur refuse plutôt que de s'y épuiser. */
+export class PasswordBusyError extends Error {
+  constructor() {
+    super("Serveur occupé : réessayez dans quelques secondes.");
+    this.name = "PasswordBusyError";
+  }
+}
+
+/**
+ * Argon2id occupe le fil principal (environ 40 ms, 46 Mio) : un calcul à la fois, une pause entre deux
+ * pour laisser passer les autres requêtes, et une file d'attente bornée. Un afflux de connexions ralentit
+ * alors les connexions, sans figer le reste de l'instance.
+ */
+const MAX_WAITING = 16;
+let running = false;
+const waiting: Array<() => void> = [];
+
+async function exclusive<T>(work: () => Promise<T>): Promise<T> {
+  if (running) {
+    if (waiting.length >= MAX_WAITING) throw new PasswordBusyError();
+    await new Promise<void>((resolve) => waiting.push(resolve));
+  }
+  running = true;
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    return await work();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else running = false;
+  }
+}
+
 async function derive(password: string, salt: Uint8Array, cost: Argon2Cost, hashLength: number): Promise<Buffer> {
-  return Buffer.from(await argon2id({ password, salt, ...cost, hashLength, outputType: "binary" }));
+  return exclusive(async () => Buffer.from(await argon2id({ password, salt, ...cost, hashLength, outputType: "binary" })));
 }
 
 function legacyScrypt(password: string, salt: Buffer, length: number): Promise<Buffer> {
